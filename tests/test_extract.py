@@ -40,3 +40,15 @@ def test_registros_duplicados():
 
     with pytest.raises(ValueError):
         validar_clima(df)
+
+def test_dataframe_vacio():
+
+    df = pd.DataFrame({
+        "ciudad": [],
+        "time": [],
+        "temperature_2m": [],
+        "relative_humidity_2m": []
+    })
+
+    with pytest.raises(ValueError, match="vacío"):
+        validar_clima(df)
