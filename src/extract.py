@@ -2,43 +2,67 @@ import requests
 import pandas as pd
 from pathlib import Path
 
-# URL de la API
-url = "https://api.open-meteo.com/v1/forecast"
+URL = "https://api.open-meteo.com/v1/forecast"
 
-# Parámetros de Buenos Aires
-params = {
-    "latitude": -34.60,
-    "longitude": -58.38,
-    "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m",
-    "timezone": "America/Argentina/Buenos_Aires"
+CIUDADES = {
+    "Buenos Aires": (-34.60, -58.38),
+    "Córdoba": (-31.42, -64.18),
+    "Rosario": (-32.95, -60.64),
+    "Mendoza": (-32.89, -68.84),
+    "Bariloche": (-41.13, -71.31)
 }
 
-# Consultamos la API
-response = requests.get(url, params=params, timeout=30)
-response.raise_for_status()
 
-# Convertimos la respuesta en JSON
-data = response.json()
+# 1. EXTRAER
+def extraer_clima(latitud, longitud):
+    params = {
+        "latitude": latitud,
+        "longitude": longitud,
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m",
+        "timezone": "America/Argentina/Buenos_Aires"
+    }
 
-# Transformamos el JSON en un DataFrame
-df = pd.DataFrame(data["hourly"])
+    response = requests.get(URL, params=params, timeout=30)
+    response.raise_for_status()
 
-# Agregamos la ciudad
-df["ciudad"] = "Buenos Aires"
+    return response.json()
 
-# Mostramos los primeros registros
-print(df.head())
 
-# Definir dónde guardaremos los datos
-output_dir = Path("data/staging")
+# 2. TRANSFORMAR
+def transformar_clima(data, ciudad):
+    df = pd.DataFrame(data["hourly"])
+    df["ciudad"] = ciudad
 
-# Crear la carpeta si no existe
-output_dir.mkdir(parents=True, exist_ok=True)
+    return df
 
-# Guardar el DataFrame en Parquet
-df.to_parquet(
-    output_dir / "clima_buenos_aires.parquet",
-    index=False
-)
 
-print("Archivo Parquet generado correctamente")
+# 3. GUARDAR
+def guardar_parquet(df, ciudad):
+    output_dir = Path("data/staging")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    nombre_archivo = ciudad.lower().replace(" ", "_")
+
+    df.to_parquet(
+        output_dir / f"clima_{nombre_archivo}.parquet",
+        index=False
+    )
+
+
+# 4. EJECUTAR PIPELINE
+def ejecutar_pipeline():
+    for ciudad, (latitud, longitud) in CIUDADES.items():
+
+        print(f"Procesando {ciudad}...")
+
+        data = extraer_clima(latitud, longitud)
+
+        df = transformar_clima(data, ciudad)
+
+        guardar_parquet(df, ciudad)
+
+        print(f"{ciudad} procesada correctamente")
+
+
+if __name__ == "__main__":
+    ejecutar_pipeline()
