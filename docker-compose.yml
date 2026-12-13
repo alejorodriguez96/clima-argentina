@@ -1,8 +1,36 @@
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api-server:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./airflow/plugins:/opt/airflow/plugins
+    - ./src:/opt/airflow/src
+    - ./data:/opt/airflow/data
+
+  depends_on:
+    postgres:
+      condition: service_healthy
+
 services:
 
+  # Pipeline original
   clima:
     build: .
     image: clima-argentina
+
+    profiles:
+      - manual
 
     volumes:
       - ./data:/app/data
@@ -12,3 +40,50 @@ services:
       - src/extract.py
       - --fecha
       - "2026-11-01"
+
+  # Base de datos de Airflow
+  postgres:
+    image: postgres:16
+
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow"]
+      interval: 10s
+      retries: 5
+
+  # Inicialización
+  airflow-init:
+    <<: *airflow-common
+
+    command: airflow db migrate
+
+  # Interfaz web
+  airflow-api-server:
+    <<: *airflow-common
+
+    command: airflow api-server
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  # Scheduler
+  airflow-scheduler:
+    <<: *airflow-common
+
+    command: airflow scheduler
+
+  # Procesador de DAGs
+  airflow-dag-processor:
+    <<: *airflow-common
+
+    command: airflow dag-processor
+
+volumes:
+  postgres_data:
