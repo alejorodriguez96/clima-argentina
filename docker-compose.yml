@@ -12,6 +12,13 @@ x-airflow-common: &airflow-common
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
     AIRFLOW__SCHEDULER__CREATE_CRON_DATA_INTERVALS: "true"
 
+    REDSHIFT_HOST: ${REDSHIFT_HOST}
+    REDSHIFT_PORT: ${REDSHIFT_PORT}
+    REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
+    REDSHIFT_USER: ${REDSHIFT_USER}
+    REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
+    REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
+
   volumes:
     - ./airflow/dags:/opt/airflow/dags
     - ./airflow/logs:/opt/airflow/logs

@@ -5,4 +5,6 @@ USER airflow
 RUN pip install --no-cache-dir \
     requests \
     pandas \
-    pyarrow
+    pyarrow \
+    redshift-connector \
+    python-dotenv
