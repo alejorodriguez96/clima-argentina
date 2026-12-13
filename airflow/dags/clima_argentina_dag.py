@@ -43,11 +43,12 @@ def clima_argentina():
             ZONA_ARGENTINA
         )
 
-        print(f"Inicio del intervalo: {inicio}")
-        print(f"Fin del intervalo: {fin}")
-
         # Procesamos únicamente la fecha del intervalo
         fecha = (fin.date() - timedelta(days=1)).isoformat()
+
+        print(f"Inicio del intervalo: {inicio}")
+        print(f"Fin del intervalo: {fin}")
+        print(f"Fecha calculada: {fecha}")
 
         print(f"Procesando clima para {fecha}")
 
