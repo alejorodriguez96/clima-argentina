@@ -1,0 +1,14 @@
+services:
+
+  clima:
+    build: .
+    image: clima-argentina
+
+    volumes:
+      - ./data:/app/data
+
+    command:
+      - python
+      - src/extract.py
+      - --fecha
+      - "2026-11-01"
