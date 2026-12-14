@@ -175,8 +175,43 @@ def validar_carga():
         conexion.close()
 
 
+def verificar_mart():
+
+    conexion = conectar_redshift()
+
+    try:
+        cursor = conexion.cursor()
+
+        schema = os.environ["REDSHIFT_SCHEMA"]
+
+        if not schema.replace("_", "").isalnum():
+            raise ValueError("Schema inválido")
+
+        tabla = f'"{schema}".mart_clima_diario'
+
+        cursor.execute(f"""
+            SELECT
+                ciudad,
+                fecha,
+                temperatura_promedio,
+                temperatura_maxima,
+                temperatura_minima,
+                humedad_promedio,
+                precipitacion_total,
+                velocidad_viento_promedio,
+                cantidad_mediciones
+            FROM {tabla}
+            ORDER BY fecha, ciudad
+        """)
+
+        for fila in cursor.fetchall():
+            print(fila)
+
+        cursor.close()
+
+    finally:
+        conexion.close()
+
+
 if __name__ == "__main__":
-    probar_conexion()
-    verificar_schema()
-    verificar_tabla()
-    validar_carga()
+    verificar_mart()

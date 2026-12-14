@@ -1,0 +1,106 @@
+import os
+import subprocess
+from threading import Lock
+
+from flask import Flask, jsonify, request
+
+
+app = Flask(__name__)
+
+TOKEN = os.environ["DBT_SERVICE_TOKEN"]
+
+# Evita ejecuciones simultaneas de dbt
+dbt_lock = Lock()
+
+
+@app.post("/run")
+def ejecutar_dbt():
+
+    # ==========================================
+    # 1. VALIDAR AUTENTICACION
+    # ==========================================
+
+    token_recibido = request.headers.get("X-API-Key")
+
+    import hmac
+
+    if not token_recibido or not hmac.compare_digest(
+        token_recibido, TOKEN
+    ):
+        return jsonify({"error": "No autorizado"}), 401
+
+    # ==========================================
+    # 2. CONTROLAR CONCURRENCIA
+    # ==========================================
+
+    if not dbt_lock.acquire(blocking=False):
+        return jsonify({
+            "success": False,
+            "error": "Ya existe una ejecucion de dbt en progreso"
+        }), 409
+
+    try:
+
+        # ==========================================
+        # 3. EJECUTAR DBT BUILD
+        # ==========================================
+
+        comando = [
+            "dbt",
+            "build",
+            "--project-dir", "/app/clima_dbt",
+            "--profiles-dir", "/app/clima_dbt"
+        ]
+
+        resultado = subprocess.run(
+            comando,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False
+        )
+
+        # ==========================================
+        # 4. DEVOLVER RESULTADO
+        # ==========================================
+
+        return jsonify({
+            "success": resultado.returncode == 0,
+            "returncode": resultado.returncode,
+            "stdout": resultado.stdout[-5000:],
+            "stderr": resultado.stderr[-2000:]
+        }), 200 if resultado.returncode == 0 else 500
+
+    except subprocess.TimeoutExpired:
+
+        return jsonify({
+            "success": False,
+            "error": "dbt supero el tiempo maximo"
+        }), 504
+
+    except Exception:
+
+        app.logger.exception("Error al ejecutar dbt")
+
+        return jsonify({
+            "success": False,
+            "error": "Error interno al ejecutar dbt"
+        }), 500
+
+    finally:
+
+        # ==========================================
+        # 5. LIBERAR BLOQUEO
+        # ==========================================
+
+        dbt_lock.release()
+
+
+if __name__ == "__main__":
+
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False,
+        threaded=True
+    )

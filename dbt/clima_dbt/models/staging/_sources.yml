@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: raw
+    database: pda
+    schema: 2026_solange_micaela_moreyra_maida_schema
+
+    tables:
+      - name: clima_raw

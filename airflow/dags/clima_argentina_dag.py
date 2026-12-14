@@ -48,19 +48,19 @@ def clima_argentina():
             ZONA_ARGENTINA
         )
 
-        # Fecha meteorológica que vamos a procesar
+        # Fecha meteorologica que vamos a procesar
         fecha = (fin.date() - timedelta(days=1)).isoformat()
 
         print(f"Inicio del intervalo: {inicio}")
         print(f"Fin del intervalo: {fin}")
         print(f"Fecha calculada: {fecha}")
 
-        # Ejecutar extracción
+        # Ejecutar extraccion
         print(f"Procesando clima para {fecha}")
 
         ejecutar_pipeline(fecha)
 
-        print(f"Extracción finalizada para {fecha}")
+        print(f"Extraccion finalizada para {fecha}")
 
         # Pasar la fecha a la siguiente tarea
         return fecha
@@ -88,13 +88,54 @@ def clima_argentina():
         print(f"Carga a Redshift finalizada para {fecha}")
 
     # ==========================================
+    # TAREA 3: EJECUTAR DBT
+    # ==========================================
+
+    @task(
+        retries=2,
+        retry_delay=timedelta(minutes=5)
+    )
+    def ejecutar_dbt():
+
+        import os
+        import requests
+
+        token = os.environ["DBT_SERVICE_TOKEN"]
+
+        print("Iniciando dbt build")
+
+        respuesta = requests.post(
+            "http://dbt:5000/run",
+            headers={"X-API-Key": token},
+            timeout=330
+        )
+
+        respuesta.raise_for_status()
+
+        resultado = respuesta.json()
+
+        if not resultado.get("success"):
+            raise RuntimeError(
+                f"Fallo dbt: {resultado.get('stderr')}"
+            )
+
+        print("dbt build ejecutado correctamente")
+
+        print(resultado.get("stdout", "")[-3000:])
+
+    # ==========================================
     # DEFINIR DEPENDENCIAS
     # ==========================================
 
     fecha_procesada = procesar_clima()
 
-    cargar_redshift(fecha_procesada)
+    carga = cargar_redshift(fecha_procesada)
+
+    carga >> ejecutar_dbt()
 
 
-# Registrar DAG
+# ==========================================
+# REGISTRAR DAG
+# ==========================================
+
 clima_argentina()

@@ -12,6 +12,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
     AIRFLOW__SCHEDULER__CREATE_CRON_DATA_INTERVALS: "true"
 
+    # Credenciales de Redshift
     REDSHIFT_HOST: ${REDSHIFT_HOST}
     REDSHIFT_PORT: ${REDSHIFT_PORT}
     REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
@@ -19,20 +20,28 @@ x-airflow-common: &airflow-common
     REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
     REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
 
+    # Autenticacion del servicio dbt
+    DBT_SERVICE_TOKEN: ${DBT_SERVICE_TOKEN:?Token requerido}
+
   volumes:
     - ./airflow/dags:/opt/airflow/dags
     - ./airflow/logs:/opt/airflow/logs
     - ./airflow/plugins:/opt/airflow/plugins
     - ./src:/opt/airflow/src
     - ./data:/opt/airflow/data
+    - ./dbt/clima_dbt:/opt/airflow/dbt/clima_dbt
 
   depends_on:
     postgres:
       condition: service_healthy
 
+
 services:
 
-  # Pipeline original
+  # ==========================================
+  # PIPELINE ORIGINAL
+  # ==========================================
+
   clima:
     build: .
     image: clima-argentina
@@ -49,7 +58,11 @@ services:
       - --fecha
       - "2026-11-01"
 
-  # Base de datos de Airflow
+
+  # ==========================================
+  # POSTGRESQL - METADATOS DE AIRFLOW
+  # ==========================================
+
   postgres:
     image: postgres:16
 
@@ -66,13 +79,21 @@ services:
       interval: 10s
       retries: 5
 
-  # Inicialización
+
+  # ==========================================
+  # AIRFLOW - INICIALIZACION
+  # ==========================================
+
   airflow-init:
     <<: *airflow-common
 
     command: airflow db migrate
 
-  # Interfaz web
+
+  # ==========================================
+  # AIRFLOW - API SERVER
+  # ==========================================
+
   airflow-api-server:
     <<: *airflow-common
 
@@ -81,17 +102,64 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
 
-  # Scheduler
+
+  # ==========================================
+  # AIRFLOW - SCHEDULER
+  # ==========================================
+
   airflow-scheduler:
     <<: *airflow-common
 
     command: airflow scheduler
 
-  # Procesador de DAGs
+
+  # ==========================================
+  # AIRFLOW - DAG PROCESSOR
+  # ==========================================
+
   airflow-dag-processor:
     <<: *airflow-common
 
     command: airflow dag-processor
+
+
+  # ==========================================
+  # DBT - SERVICIO INTERNO
+  # ==========================================
+
+  dbt:
+    build:
+      context: .
+      dockerfile: dbt/Dockerfile
+
+    working_dir: /app
+
+    volumes:
+      - ./dbt:/app
+
+    environment:
+      REDSHIFT_HOST: ${REDSHIFT_HOST}
+      REDSHIFT_PORT: ${REDSHIFT_PORT}
+      REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
+      REDSHIFT_USER: ${REDSHIFT_USER}
+      REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
+      REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
+
+      DBT_SERVICE_TOKEN: ${DBT_SERVICE_TOKEN:?Token requerido}
+
+    command:
+      - python
+      - /app/dbt_service.py
+
+    expose:
+      - "5000"
+
+    restart: unless-stopped
+
+
+# ==========================================
+# VOLUMENES PERSISTENTES
+# ==========================================
 
 volumes:
   postgres_data:

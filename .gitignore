@@ -225,3 +225,33 @@ __marimo__/
 data/
 
 airflow/logs/
+
+# dbt
+dbt/**/profiles.yml
+dbt/**/target/
+dbt/**/logs/
+dbt/**/dbt_packages/
+dbt/logs/
+
+
+# Configuracion local de VS Code
+.vscode/
+
+# Variables de entorno y credenciales
+.env.*
+!.env.example
+
+# Entornos virtuales
+.venv/
+
+# Archivos temporales de Airflow
+airflow/logs/
+
+# Archivos generados por dbt
+dbt/**/target/
+dbt/**/logs/
+dbt/**/dbt_packages/
+dbt/**/profiles.yml
+
+# Configuracion local de dbt
+dbt/**/.user.yml
