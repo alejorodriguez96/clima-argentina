@@ -13,13 +13,7 @@ import os
 import re
 from pathlib import Path
 
-try:
-    from src.redshift_connection import conectar_redshift
-except ModuleNotFoundError as exc:
-    if exc.name != "src":
-        raise
-    from redshift_connection import conectar_redshift
-
+from src.redshift_connection import conectar_redshift
 
 # ==========================================
 # CONFIGURACION

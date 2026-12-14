@@ -18,18 +18,9 @@ import pandas as pd
 # ==========================================
 # IMPORTS DEL PROYECTO
 # ==========================================
-
-try:
-    from src.config import CIUDADES, nombre_archivo, obtener_data_dir
-    from src.redshift_connection import conectar_redshift
-    from src.validators import validar_clima
-except ModuleNotFoundError as exc:
-    if exc.name != "src":
-        raise
-    from config import CIUDADES, nombre_archivo, obtener_data_dir
-    from redshift_connection import conectar_redshift
-    from validators import validar_clima
-
+from src.config import CIUDADES, nombre_archivo, obtener_data_dir
+from src.redshift_connection import conectar_redshift
+from src.validators import validar_clima
 
 # ==========================================
 # CONFIGURACION

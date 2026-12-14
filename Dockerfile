@@ -8,4 +8,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/ ./src/
 
-CMD ["python", "src/extract.py", "--fecha", "2026-11-01"]
+ENTRYPOINT ["python", "-m", "src.extract"]

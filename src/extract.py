@@ -15,16 +15,8 @@ import requests
 # ==========================================
 # IMPORTS DEL PROYECTO
 # ==========================================
-
-try:
-    from src.config import CIUDADES, nombre_archivo, obtener_data_dir
-    from src.validators import validar_clima
-except ModuleNotFoundError as exc:
-    if exc.name != "src":
-        raise
-    from config import CIUDADES, nombre_archivo, obtener_data_dir
-    from validators import validar_clima
-
+from src.config import CIUDADES, nombre_archivo, obtener_data_dir
+from src.validators import validar_clima
 
 # ==========================================
 # CONFIGURACION

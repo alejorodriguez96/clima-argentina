@@ -381,7 +381,7 @@ También se realizaron tests unitarios para:
 
 La prueba de diagnóstico no modificó Redshift.
 
-Esta funcionalidad corresponde al extra **Airflow Variables (+2 puntos potenciales)** de la consigna del ITBA.
+Esta funcionalidad permite configurar dinámicamente el retraso de procesamiento desde Airflow, sin modificar el código del pipeline.
 
 ---
 

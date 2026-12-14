@@ -9,23 +9,18 @@ Permite ejecuciones programadas y reprocesamientos manuales.
 import logging
 import os
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 
 import requests
 from airflow.sdk import Param, Variable, dag, get_current_context, task
 
-from src.fechas import obtener_fecha_procesamiento
+from src.dbt_utils import validar_respuesta_dbt
+from src.fechas import ZONA_ARGENTINA, obtener_fecha_procesamiento
 
 # ==========================================
 # CONFIGURACION
 # ==========================================
 
 logger = logging.getLogger(__name__)
-
-ZONA_ARGENTINA = ZoneInfo(
-    "America/Argentina/Buenos_Aires"
-)
-
 
 # ==========================================
 # DAG
@@ -41,6 +36,29 @@ ZONA_ARGENTINA = ZoneInfo(
     catchup=False,
     max_active_runs=1,
     tags=["clima", "argentina"],
+    doc_md="""
+    # Clima Argentina
+
+    Pipeline de datos meteorológicos históricos.
+
+    ## Etapas
+
+    1. **procesar_clima:** extrae datos de Open-Meteo,
+    valida las mediciones y genera archivos Parquet.
+
+    2. **cargar_redshift:** carga los datos validados
+    en Amazon Redshift mediante una transacción.
+
+    3. **ejecutar_dbt:** construye los modelos analíticos
+    y ejecuta los tests de calidad.
+
+    ## Configuración
+
+    - Ejecución automática diaria a las 12:00 (Argentina).
+    - Fecha manual mediante el parámetro `fecha`.
+    - Retraso configurable mediante `CLIMA_DIAS_RETRASO`.
+    - Reprocesamiento idempotente por fecha.
+    """,
     params={
         "fecha": Param(
             None,
@@ -170,14 +188,7 @@ def clima_argentina():
             timeout=330
         )
 
-        respuesta.raise_for_status()
-
-        resultado = respuesta.json()
-
-        if not resultado.get("success"):
-            raise RuntimeError(
-                f"Fallo dbt: {resultado.get('stderr')}"
-            )
+        resultado = validar_respuesta_dbt(respuesta)
 
         logger.info(
             "dbt build ejecutado correctamente"
