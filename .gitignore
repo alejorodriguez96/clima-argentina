@@ -93,3 +93,5 @@ dbt/**/.user.yml
 .DS_Store
 Thumbs.db
 tempCodeRunnerFile.py
+
+.venv312/

@@ -10,13 +10,19 @@ from src.validators import validar_clima
 
 @pytest.fixture
 def df_valido():
+    horas = pd.date_range(
+        start="2026-11-01",
+        periods=24,
+        freq="h",
+    )
+
     return pd.DataFrame({
-        "ciudad": ["Buenos Aires"],
-        "time": ["2026-11-01 00:00"],
-        "temperature_2m": [20.5],
-        "relative_humidity_2m": [60],
-        "precipitation": [0.0],
-        "wind_speed_10m": [10.0],
+        "ciudad": ["Buenos Aires"] * 24,
+        "time": horas,
+        "temperature_2m": [20.5] * 24,
+        "relative_humidity_2m": [60.0] * 24,
+        "precipitation": [0.0] * 24,
+        "wind_speed_10m": [10.0] * 24,
     })
 
 
@@ -49,7 +55,10 @@ def test_humedad_invalida(ciudad, df_valido):
 # ==========================================
 
 def test_registros_duplicados(df_valido):
-    df = pd.concat([df_valido, df_valido], ignore_index=True)
+    df = pd.concat(
+        [df_valido, df_valido.iloc[[0]]],
+        ignore_index=True,
+    )
 
     with pytest.raises(ValueError, match="duplicados"):
         validar_clima(df)
@@ -80,12 +89,15 @@ def test_temperatura_no_numerica(ciudad, df_valido):
 
 
 # ==========================================
-# 6. CIUDADES DIFERENTES, MISMA HORA
+# 6. CIUDADES DIFERENTES, MISMAS HORAS
 # ==========================================
 
 def test_ciudades_diferentes_misma_hora(df_valido):
     df = pd.concat(
-        [df_valido.assign(ciudad=ciudad) for ciudad in CIUDADES],
+        [
+            df_valido.assign(ciudad=ciudad)
+            for ciudad in CIUDADES
+        ],
         ignore_index=True,
     )
 
@@ -140,4 +152,80 @@ def test_fecha_incorrecta(df_valido):
 # ==========================================
 
 def test_fecha_correcta(df_valido):
-    assert validar_clima(df_valido, fecha="2026-11-01") is True
+    assert validar_clima(
+        df_valido,
+        fecha="2026-11-01",
+    ) is True
+
+
+# ==========================================
+# 12. MEDICIONES NULAS
+# ==========================================
+
+@pytest.mark.parametrize(
+    "columna",
+    [
+        "temperature_2m",
+        "relative_humidity_2m",
+        "precipitation",
+        "wind_speed_10m",
+    ],
+)
+def test_mediciones_nulas(columna, df_valido):
+    df_valido[columna] = float("nan")
+
+    with pytest.raises(ValueError, match="valores nulos"):
+        validar_clima(df_valido)
+
+
+# ==========================================
+# 13. DIA INCOMPLETO
+# ==========================================
+
+def test_dia_incompleto(df_valido):
+    df = df_valido.iloc[:23]
+
+    with pytest.raises(ValueError, match="24 mediciones"):
+        validar_clima(df)
+
+
+# ==========================================
+# 14. DIA CON MEDICIONES EXTRA
+# ==========================================
+
+def test_dia_con_mediciones_extra(df_valido):
+    extra = df_valido.iloc[[0]].copy()
+    extra["time"] = pd.Timestamp("2026-11-02 00:00")
+
+    df = pd.concat(
+        [df_valido, extra],
+        ignore_index=True,
+    )
+
+    with pytest.raises(ValueError, match="24 mediciones"):
+        validar_clima(df)
+
+# ==========================================
+# 15. HORA CON MINUTOS INCORRECTOS
+# ==========================================
+
+def test_hora_con_minutos_incorrectos(df_valido):
+    df_valido.loc[8, "time"] = pd.Timestamp(
+        "2026-11-01 08:30"
+    )
+
+    with pytest.raises(ValueError, match="horas exactas"):
+        validar_clima(df_valido)
+
+
+# ==========================================
+# 16. HORA FALTANTE
+# ==========================================
+
+def test_hora_faltante(df_valido):
+    df_valido.loc[8, "time"] = pd.Timestamp(
+        "2026-11-01 09:00"
+    )
+
+    with pytest.raises(ValueError, match="duplicados"):
+        validar_clima(df_valido)

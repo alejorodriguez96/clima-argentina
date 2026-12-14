@@ -3,28 +3,25 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
+from src.config import CIUDADES
 from src.load_redshift import cargar_clima
 
-
-@pytest.fixture
-def df_valido():
-    return pd.DataFrame({
-        "ciudad": ["Buenos Aires"],
-        "time": ["2026-11-01 00:00"],
-        "temperature_2m": [20.5],
-        "relative_humidity_2m": [60],
-        "precipitation": [0.0],
-        "wind_speed_10m": [10.0],
-    })
-
+# ==========================================
+# DATOS DE PRUEBA
+# ==========================================
 
 @pytest.fixture
 def entorno_carga(tmp_path, monkeypatch):
-    from src.config import CIUDADES
-
     fecha = "2026-11-01"
+
     carpeta = tmp_path / "staging" / f"fecha={fecha}"
     carpeta.mkdir(parents=True)
+
+    horas = pd.date_range(
+        start=fecha,
+        periods=24,
+        freq="h",
+    )
 
     for ciudad in CIUDADES:
         nombre = (
@@ -35,14 +32,16 @@ def entorno_carga(tmp_path, monkeypatch):
 
         archivo = carpeta / f"clima_{nombre}.parquet"
 
-        pd.DataFrame({
-            "ciudad": [ciudad],
-            "time": [f"{fecha} 00:00"],
-            "temperature_2m": [20.5],
-            "relative_humidity_2m": [60],
-            "precipitation": [0.0],
-            "wind_speed_10m": [10.0],
-        }).to_parquet(archivo, index=False)
+        df = pd.DataFrame({
+            "ciudad": [ciudad] * 24,
+            "time": horas,
+            "temperature_2m": [20.5] * 24,
+            "relative_humidity_2m": [60.0] * 24,
+            "precipitation": [0.0] * 24,
+            "wind_speed_10m": [10.0] * 24,
+        })
+
+        df.to_parquet(archivo, index=False)
 
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("REDSHIFT_SCHEMA", "schema_test")
@@ -56,7 +55,6 @@ def entorno_carga(tmp_path, monkeypatch):
 
 @patch("src.load_redshift.conectar_redshift")
 def test_carga_exitosa(mock_conectar, entorno_carga):
-
     fecha, _ = entorno_carga
 
     conexion = MagicMock()
@@ -68,6 +66,11 @@ def test_carga_exitosa(mock_conectar, entorno_carga):
 
     assert cursor.execute.called
     assert cursor.executemany.called
+
+    # Validar cantidad de registros enviados
+    registros = cursor.executemany.call_args.args[1]
+
+    assert len(registros) == 24 * len(CIUDADES)
 
     conexion.commit.assert_called_once()
     conexion.rollback.assert_not_called()
@@ -81,7 +84,6 @@ def test_carga_exitosa(mock_conectar, entorno_carga):
 
 @patch("src.load_redshift.conectar_redshift")
 def test_rollback_si_falla_insert(mock_conectar, entorno_carga):
-
     fecha, _ = entorno_carga
 
     conexion = MagicMock()
@@ -107,7 +109,6 @@ def test_rollback_si_falla_insert(mock_conectar, entorno_carga):
 
 @patch("src.load_redshift.conectar_redshift")
 def test_archivos_faltantes(mock_conectar, entorno_carga):
-
     fecha, carpeta = entorno_carga
 
     archivo = next(carpeta.glob("*.parquet"))
@@ -125,16 +126,41 @@ def test_archivos_faltantes(mock_conectar, entorno_carga):
 
 @patch("src.load_redshift.conectar_redshift")
 def test_fecha_incorrecta(mock_conectar, entorno_carga):
-
     fecha, carpeta = entorno_carga
 
     archivo = next(carpeta.glob("*.parquet"))
 
     df = pd.read_parquet(archivo)
-    df["time"] = "2026-11-02 00:00"
+    df["time"] = pd.date_range(
+        start="2026-11-02",
+        periods=24,
+        freq="h",
+    )
+
     df.to_parquet(archivo, index=False)
 
     with pytest.raises(ValueError, match="otra fecha"):
+        cargar_clima(fecha)
+
+    mock_conectar.assert_not_called()
+
+
+# ==========================================
+# 5. DIA INCOMPLETO
+# ==========================================
+
+@patch("src.load_redshift.conectar_redshift")
+def test_dia_incompleto(mock_conectar, entorno_carga):
+    fecha, carpeta = entorno_carga
+
+    archivo = next(carpeta.glob("*.parquet"))
+
+    df = pd.read_parquet(archivo)
+    df = df.iloc[:23]
+
+    df.to_parquet(archivo, index=False)
+
+    with pytest.raises(ValueError, match="24 mediciones"):
         cargar_clima(fecha)
 
     mock_conectar.assert_not_called()

@@ -64,6 +64,42 @@ def validar_clima(df, fecha=None):
     ).any():
         raise ValueError("Existen registros duplicados")
 
+    # Validar 24 mediciones por ciudad y fecha
+    conteo = (
+        df.assign(fecha=fechas.dt.date)
+        .groupby(["ciudad", "fecha"])
+        .size()
+    )
+
+    if not conteo.eq(24).all():
+        raise ValueError(
+            "Cada ciudad debe tener exactamente 24 mediciones por fecha"
+        )
+
+    # Validar que las mediciones correspondan a las 24 horas exactas
+    horas = fechas.dt.hour
+    minutos = fechas.dt.minute
+    segundos = fechas.dt.second
+
+    if not minutos.eq(0).all() or not segundos.eq(0).all():
+        raise ValueError(
+            "Existen mediciones fuera de las horas exactas"
+        )
+
+    horas_por_dia = (
+        df.assign(
+            fecha=fechas.dt.date,
+            hora=horas
+        )
+        .groupby(["ciudad", "fecha"])["hora"]
+        .nunique()
+    )
+
+    if not horas_por_dia.eq(24).all():
+        raise ValueError(
+            "Cada ciudad debe tener las 24 horas diferentes"
+        )
+
     # Validar columnas numericas
     columnas_numericas = [
         "temperature_2m",
@@ -71,6 +107,12 @@ def validar_clima(df, fecha=None):
         "precipitation",
         "wind_speed_10m",
     ]
+
+    # Rechazar mediciones meteorologicas nulas
+    if df[columnas_numericas].isna().any().any():
+        raise ValueError(
+            "Existen valores nulos en las mediciones meteorologicas"
+        )
 
     for columna in columnas_numericas:
         if not pd.api.types.is_numeric_dtype(df[columna]):
