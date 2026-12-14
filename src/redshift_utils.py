@@ -1,3 +1,4 @@
+import argparse
 import logging
 import os
 import re
@@ -315,10 +316,35 @@ if __name__ == "__main__":
 
     logging.basicConfig(
         level=logging.INFO,
-        format=(
-            "%(asctime)s | %(levelname)s | "
-            "%(name)s | %(message)s"
-        )
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
     )
 
-    verificar_mart()
+    parser = argparse.ArgumentParser(
+        description="Utilidades de Amazon Redshift"
+    )
+
+    parser.add_argument(
+        "comando",
+        choices=[
+            "probar-conexion",
+            "verificar-schema",
+            "crear-tablas",
+            "verificar-tabla",
+            "validar-carga",
+            "verificar-mart",
+        ],
+        help="Operacion que se desea ejecutar"
+    )
+
+    args = parser.parse_args()
+
+    comandos = {
+        "probar-conexion": probar_conexion,
+        "verificar-schema": verificar_schema,
+        "crear-tablas": crear_tablas,
+        "verificar-tabla": verificar_tabla,
+        "validar-carga": validar_carga,
+        "verificar-mart": verificar_mart,
+    }
+
+    comandos[args.comando]()

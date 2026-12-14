@@ -1,4 +1,6 @@
 import os
+import re
+import unicodedata
 from pathlib import Path
 
 # ==========================================
@@ -40,3 +42,25 @@ def obtener_data_dir():
     )
 
     return Path(data_dir).expanduser().resolve()
+
+def nombre_archivo(ciudad):
+    """
+    Normaliza el nombre de una ciudad para utilizarlo
+    en archivos Parquet.
+    """
+
+    # Eliminar tildes
+    nombre = unicodedata.normalize("NFKD", ciudad)
+    nombre = "".join(
+        caracter
+        for caracter in nombre
+        if not unicodedata.combining(caracter)
+    )
+
+    # Convertir a minusculas
+    nombre = nombre.lower()
+
+    # Reemplazar espacios y caracteres especiales
+    nombre = re.sub(r"[^a-z0-9]+", "_", nombre)
+
+    return nombre.strip("_")

@@ -10,12 +10,12 @@ import requests
 # ==========================================
 
 try:
-    from src.config import CIUDADES, obtener_data_dir
+    from src.config import CIUDADES, nombre_archivo, obtener_data_dir
     from src.validators import validar_clima
 except ModuleNotFoundError as exc:
     if exc.name != "src":
         raise
-    from config import CIUDADES, obtener_data_dir
+    from config import CIUDADES, nombre_archivo, obtener_data_dir
     from validators import validar_clima
 
 
@@ -107,13 +107,7 @@ def guardar_parquet(df, ciudad, fecha):
     )
 
     # Normalizar nombre de ciudad
-    nombre_archivo = (
-        ciudad.lower()
-        .replace(" ", "_")
-        .replace("ó", "o")
-    )
-
-    ruta = output_dir / f"clima_{nombre_archivo}.parquet"
+    ruta = output_dir / f"clima_{nombre_archivo(ciudad)}.parquet"
 
     # Guardar archivo
     df.to_parquet(

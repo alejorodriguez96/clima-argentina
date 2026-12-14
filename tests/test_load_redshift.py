@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from src.config import CIUDADES
+from src.config import CIUDADES, nombre_archivo
 from src.load_redshift import cargar_clima
 
 # ==========================================
@@ -24,13 +24,7 @@ def entorno_carga(tmp_path, monkeypatch):
     )
 
     for ciudad in CIUDADES:
-        nombre = (
-            ciudad.lower()
-            .replace(" ", "_")
-            .replace("ó", "o")
-        )
-
-        archivo = carpeta / f"clima_{nombre}.parquet"
+        archivo = carpeta / f"clima_{nombre_archivo(ciudad)}.parquet"
 
         df = pd.DataFrame({
             "ciudad": [ciudad] * 24,
@@ -164,3 +158,10 @@ def test_dia_incompleto(mock_conectar, entorno_carga):
         cargar_clima(fecha)
 
     mock_conectar.assert_not_called()
+
+def test_nombre_archivo_con_tildes():
+    assert nombre_archivo("San Martín de los Andes") == (
+        "san_martin_de_los_andes"
+    )
+    assert nombre_archivo("Córdoba") == "cordoba"
+    assert nombre_archivo("Buenos Aires") == "buenos_aires"

@@ -11,13 +11,13 @@ import pandas as pd
 # ==========================================
 
 try:
-    from src.config import CIUDADES, obtener_data_dir
+    from src.config import CIUDADES, nombre_archivo, obtener_data_dir
     from src.redshift_connection import conectar_redshift
     from src.validators import validar_clima
 except ModuleNotFoundError as exc:
     if exc.name != "src":
         raise
-    from config import CIUDADES, obtener_data_dir
+    from config import CIUDADES, nombre_archivo, obtener_data_dir
     from redshift_connection import conectar_redshift
     from validators import validar_clima
 
@@ -49,11 +49,7 @@ def cargar_clima(fecha):
 
     # Generar nombres esperados segun ciudades configuradas
     esperados = {
-        "clima_"
-        + ciudad.lower()
-            .replace(" ", "_")
-            .replace("ó", "o")
-        + ".parquet"
+        f"clima_{nombre_archivo(ciudad)}.parquet"
         for ciudad in CIUDADES
     }
 
