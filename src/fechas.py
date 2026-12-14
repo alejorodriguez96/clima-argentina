@@ -1,39 +1,86 @@
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
+# ==========================================
+# CONFIGURACION
+# ==========================================
+
 ZONA_ARGENTINA = ZoneInfo(
     "America/Argentina/Buenos_Aires"
 )
 
 
-def obtener_fecha_procesamiento(fecha_manual, fin_intervalo):
+# ==========================================
+# CALCULO DE FECHA DE PROCESAMIENTO
+# ==========================================
+
+def obtener_fecha_procesamiento(
+    fecha_manual,
+    fin_intervalo,
+    dias_retraso=1,
+):
     """
     Determina la fecha meteorologica a procesar.
 
-    Si existe una fecha manual, la utiliza.
-    Si no existe, calcula la fecha automatica.
+    - Si existe una fecha manual, la utiliza.
+    - Si no existe, calcula la fecha automatica.
+    - dias_retraso permite configurar D-1, D-2, etc.
     """
 
-    if fecha_manual is None or fecha_manual == "":
-        return (
-            fin_intervalo.astimezone(ZONA_ARGENTINA).date()
-            - timedelta(days=1)
-        ).isoformat()
+    # ==========================================
+    # 1. FECHA MANUAL
+    # ==========================================
 
-    if not isinstance(fecha_manual, str):
+    if fecha_manual is not None and fecha_manual != "":
+
+        if not isinstance(fecha_manual, str):
+            raise TypeError(
+                "La fecha manual debe tener formato YYYY-MM-DD"
+            )
+
+        try:
+            fecha_validada = date.fromisoformat(fecha_manual)
+
+            if fecha_validada.isoformat() != fecha_manual:
+                raise ValueError("Formato invalido")
+
+        except ValueError as exc:
+            raise ValueError(
+                "La fecha manual debe tener formato YYYY-MM-DD"
+            ) from exc
+
+        return fecha_validada.isoformat()
+
+    # ==========================================
+    # 2. VALIDAR DIAS DE RETRASO
+    # ==========================================
+
+    if isinstance(dias_retraso, bool):
         raise TypeError(
-            "La fecha manual debe tener formato YYYY-MM-DD"
+            "El retraso debe ser un entero entre 1 y 30"
         )
 
+
     try:
-        fecha_validada = date.fromisoformat(fecha_manual)
+        retraso = int(dias_retraso)
 
-        if fecha_validada.isoformat() != fecha_manual:
-            raise ValueError("Formato invalido")
-
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise ValueError(
-            "La fecha manual debe tener formato YYYY-MM-DD"
+            "El retraso debe ser un entero entre 1 y 30"
         ) from exc
 
-    return fecha_validada.isoformat()
+    if str(retraso) != str(dias_retraso) or not 1 <= retraso <= 30:
+        raise ValueError(
+            "El retraso debe ser un entero entre 1 y 30"
+        )
+
+    # ==========================================
+    # 3. FECHA AUTOMATICA
+    # ==========================================
+
+    fecha = (
+        fin_intervalo.astimezone(ZONA_ARGENTINA).date()
+        - timedelta(days=retraso)
+    )
+
+    return fecha.isoformat()

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
-from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk import Param, Variable, dag, get_current_context, task
 
 from src.fechas import obtener_fecha_procesamiento
 
@@ -71,9 +71,16 @@ def clima_argentina():
         )
 
         # Obtener fecha manual o calcular fecha automatica
+
+        dias_retraso = Variable.get(
+            "CLIMA_DIAS_RETRASO",
+            default="1"
+        )
+
         fecha = obtener_fecha_procesamiento(
             context["params"].get("fecha"),
-            fin
+            fin,
+            dias_retraso=dias_retraso
         )
 
         logger.info(

@@ -94,3 +94,50 @@ def test_fecha_tipo_invalido():
 
     with pytest.raises(TypeError, match="YYYY-MM-DD"):
         obtener_fecha_procesamiento(20261212, fin)
+
+# ==========================================
+# RETRASO DE 1 DIA
+# ==========================================
+
+def test_retraso_un_dia():
+    fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
+
+    resultado = obtener_fecha_procesamiento(
+        None,
+        fin,
+        dias_retraso="1"
+    )
+
+    assert resultado == "2026-12-13"
+
+
+# ==========================================
+# RETRASO DE 2 DIAS
+# ==========================================
+
+def test_retraso_dos_dias():
+    fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
+
+    resultado = obtener_fecha_procesamiento(
+        None,
+        fin,
+        dias_retraso="2"
+    )
+
+    assert resultado == "2026-12-12"
+
+
+# ==========================================
+# FECHA MANUAL TIENE PRIORIDAD
+# ==========================================
+
+def test_fecha_manual_prioritaria():
+    fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
+
+    resultado = obtener_fecha_procesamiento(
+        "2026-12-10",
+        fin,
+        dias_retraso="2"
+    )
+
+    assert resultado == "2026-12-10"
