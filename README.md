@@ -987,6 +987,41 @@ Todavía debe repetirse una ejecución completa del DAG después de los últimos
 
 Los resultados corresponden al entorno de desarrollo y pueden variar al procesar otras fechas.
 
+### Validación integral e idempotencia - 14/12/2026
+
+Se ejecutó manualmente el DAG `clima_argentina`
+para reprocesar la fecha `2026-12-12`.
+
+Las tres tareas finalizaron correctamente:
+
+- `procesar_clima`: Success.
+- `cargar_redshift`: Success.
+- `ejecutar_dbt`: Success.
+
+La ejecución completa duró 1 minuto y 31 segundos.
+
+Se comprobó la idempotencia ejecutando nuevamente
+el pipeline para la misma fecha.
+
+Resultados en Amazon Redshift:
+
+| Validación | Antes | Después |
+|---|---:|---:|
+| Registros totales | 240 | 240 |
+| Registros por ciudad | 48 | 48 |
+| Duplicados | 0 | 0 |
+
+Para la fecha `2026-12-12` se verificaron
+24 mediciones por cada una de las cinco ciudades.
+
+El reprocesamiento no incrementó la cantidad
+de registros ni generó duplicados.
+
+Además, dbt ejecutó correctamente dos modelos
+y cuatro tests de calidad:
+
+PASS=6 WARN=0 ERROR=0.
+
 ---
 
 ## 20. Solución de problemas

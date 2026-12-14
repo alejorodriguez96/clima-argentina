@@ -4,7 +4,6 @@ from threading import Lock
 
 from flask import Flask, jsonify, request
 
-
 app = Flask(__name__)
 
 TOKEN = os.environ["DBT_SERVICE_TOKEN"]
@@ -48,6 +47,7 @@ def ejecutar_dbt():
         comando = [
             "dbt",
             "build",
+            "--no-partial-parse",
             "--project-dir", "/app/clima_dbt",
             "--profiles-dir", "/app/clima_dbt"
         ]
@@ -59,6 +59,23 @@ def ejecutar_dbt():
             timeout=300,
             check=False
         )
+
+        # Registrar el resultado de dbt
+        app.logger.info(
+            "dbt build finalizo con codigo: %s",
+            resultado.returncode
+        )
+
+        if resultado.returncode != 0:
+            app.logger.error(
+                "dbt build fallo. STDOUT:\n%s",
+                resultado.stdout[-5000:]
+            )
+
+            app.logger.error(
+                "dbt build fallo. STDERR:\n%s",
+                resultado.stderr[-2000:]
+            )
 
         # ==========================================
         # 4. DEVOLVER RESULTADO

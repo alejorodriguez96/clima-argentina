@@ -33,8 +33,6 @@ ZONA_ARGENTINA = ZoneInfo(
     catchup=False,
     max_active_runs=1,
     tags=["clima", "argentina"],
-
-    # Permitir indicar una fecha manualmente
     params={
         "fecha": Param(
             None,
@@ -72,48 +70,11 @@ def clima_argentina():
             ZONA_ARGENTINA
         )
 
+        # Obtener fecha manual o calcular fecha automatica
         fecha = obtener_fecha_procesamiento(
             context["params"].get("fecha"),
             fin
         )
-
-        logger.info("Fecha seleccionada: %s", fecha)
-
-        # Fecha opcional desde la interfaz de Airflow
-        fecha_manual = context["params"].get("fecha")
-
-        if fecha_manual is None or fecha_manual == "":
-            fecha = fecha_automatica
-
-            logger.info(
-                "Usando fecha automatica: %s",
-                fecha
-            )
-
-        else:
-            # Validar formato YYYY-MM-DD
-            try:
-                fecha_validada = date.fromisoformat(
-                    fecha_manual
-                )
-
-                if fecha_validada.isoformat() != fecha_manual:
-                    raise ValueError(
-                        "Formato de fecha invalido"
-                    )
-
-            except (ValueError, TypeError) as exc:
-                raise ValueError(
-                    "La fecha manual debe tener "
-                    "formato YYYY-MM-DD"
-                ) from exc
-
-            fecha = fecha_validada.isoformat()
-
-            logger.info(
-                "Usando fecha manual: %s",
-                fecha
-            )
 
         logger.info(
             "Inicio del intervalo: %s",
@@ -123,6 +84,11 @@ def clima_argentina():
         logger.info(
             "Fin del intervalo: %s",
             fin
+        )
+
+        logger.info(
+            "Fecha seleccionada: %s",
+            fecha
         )
 
         logger.info(
