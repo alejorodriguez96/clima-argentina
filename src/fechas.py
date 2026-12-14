@@ -1,3 +1,9 @@
+"""Cálculo y validación de fechas para el pipeline meteorológico.
+
+Este módulo determina la fecha que debe procesarse,
+permitiendo ejecuciones manuales y retrasos configurables.
+"""
+
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
@@ -19,14 +25,31 @@ def obtener_fecha_procesamiento(
     fin_intervalo,
     dias_retraso=1,
 ):
-    """
-    Determina la fecha meteorologica a procesar.
+    """Determina la fecha meteorológica que debe procesarse.
 
-    - Si existe una fecha manual, la utiliza.
-    - Si no existe, calcula la fecha automatica.
-    - dias_retraso permite configurar D-1, D-2, etc.
-    """
+    Utiliza la fecha manual cuando está informada.
+    En caso contrario, calcula la fecha automática
+    aplicando el retraso configurado al final del
+    intervalo de datos de Airflow.
 
+    Args:
+        fecha_manual: Fecha opcional en formato YYYY-MM-DD.
+            Si es None o una cadena vacía, utiliza el cálculo automático.
+        fin_intervalo: Fecha y hora de finalización del intervalo.
+            Debe ser un datetime con información de zona horaria.
+        dias_retraso: Cantidad de días que se restan al final
+            del intervalo. Acepta enteros o cadenas numéricas
+            entre 1 y 30. El valor predeterminado es 1.
+
+    Returns:
+        Fecha meteorológica en formato YYYY-MM-DD.
+
+    Raises:
+        TypeError: Si la fecha manual tiene un tipo incorrecto
+            o el retraso es booleano.
+        ValueError: Si la fecha manual tiene un formato inválido
+            o el retraso no está entre 1 y 30.
+    """
     # ==========================================
     # 1. FECHA MANUAL
     # ==========================================
@@ -59,7 +82,6 @@ def obtener_fecha_procesamiento(
         raise TypeError(
             "El retraso debe ser un entero entre 1 y 30"
         )
-
 
     try:
         retraso = int(dias_retraso)

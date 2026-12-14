@@ -54,9 +54,9 @@ jobs:
       # 4. VALIDAR PYTHON CON RUFF
       # ==========================================
 
-      - name: Ejecutar Ruff
+      - name: Ejecutar Ruff y validar docstrings
         run: |
-          python -m ruff check src tests
+          python -m ruff check src tests airflow/dags dbt/dbt_service.py
 
       # ==========================================
       # 5. EJECUTAR TESTS

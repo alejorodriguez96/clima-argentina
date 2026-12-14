@@ -1,3 +1,5 @@
+"""Configuracion de ciudades, directorios y nombres de archivos."""
+
 import os
 import re
 import unicodedata
@@ -21,8 +23,7 @@ CIUDADES = {
 # ==========================================
 
 def obtener_data_dir():
-    """
-    Devuelve el directorio donde se almacenan los datos.
+    """Devuelve el directorio donde se almacenan los datos.
 
     - Si existe DATA_DIR, utiliza esa ruta.
     - Si no existe, utiliza la carpeta data/
@@ -31,7 +32,6 @@ def obtener_data_dir():
     Permite ejecutar el pipeline tanto localmente
     como dentro de Docker.
     """
-
     directorio_por_defecto = (
         Path(__file__).resolve().parent.parent / "data"
     )
@@ -44,11 +44,14 @@ def obtener_data_dir():
     return Path(data_dir).expanduser().resolve()
 
 def nombre_archivo(ciudad):
-    """
-    Normaliza el nombre de una ciudad para utilizarlo
-    en archivos Parquet.
-    """
+    """Normaliza el nombre de una ciudad para archivos Parquet.
 
+    Args:
+        ciudad: Nombre original de la ciudad.
+
+    Returns:
+        Nombre normalizado, sin tildes ni caracteres especiales.
+    """
     # Eliminar tildes
     nombre = unicodedata.normalize("NFKD", ciudad)
     nombre = "".join(

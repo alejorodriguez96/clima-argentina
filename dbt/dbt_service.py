@@ -1,3 +1,11 @@
+"""Servicio HTTP para ejecutar transformaciones de dbt.
+
+Este módulo expone un endpoint Flask que permite a Airflow
+ejecutar dbt build mediante autenticación con token.
+
+Incluye control de concurrencia y manejo de errores.
+"""
+
 import os
 import subprocess
 from threading import Lock
@@ -14,7 +22,19 @@ dbt_lock = Lock()
 
 @app.post("/run")
 def ejecutar_dbt():
+    """Ejecuta dbt build mediante una solicitud HTTP autenticada.
 
+    Valida el token recibido, evita ejecuciones simultáneas
+    y ejecuta dbt mediante un subproceso.
+
+    Returns:
+        Respuesta JSON con el resultado de la ejecución
+        y el código de estado HTTP correspondiente.
+
+    Raises:
+        Los errores de ejecución se capturan y devuelven
+        como respuestas HTTP controladas.
+    """
     # ==========================================
     # 1. VALIDAR AUTENTICACION
     # ==========================================

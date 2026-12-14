@@ -1,3 +1,12 @@
+"""Validaciones de calidad para los datos meteorológicos.
+
+Este módulo centraliza las reglas de calidad utilizadas
+durante la extracción y la carga de datos.
+
+Comprueba completitud, unicidad, validez de fechas,
+rangos meteorológicos y ausencia de valores nulos.
+"""
+
 from datetime import date
 
 import pandas as pd
@@ -18,19 +27,32 @@ HUMEDAD_MAX = 100
 # ==========================================
 
 def validar_clima(df, fecha=None):
-    """
-    Valida la calidad de los datos meteorologicos.
+    """Valida la calidad y completitud de los datos meteorológicos.
 
-    Verifica:
-    - DataFrame no vacio.
-    - Columnas obligatorias.
-    - Fechas validas.
-    - Registros duplicados.
-    - Rangos de temperatura y humedad.
-    - Precipitacion y viento no negativos.
-    - Fecha de procesamiento, si corresponde.
-    """
+    Comprueba que cada ciudad tenga 24 mediciones horarias
+    completas, sin duplicados ni valores meteorológicos nulos.
 
+    También verifica los rangos permitidos y que los registros
+    correspondan a la fecha solicitada, cuando se proporciona.
+
+    Args:
+        df: DataFrame de pandas con los registros meteorológicos.
+            Debe contener las columnas ciudad, time,
+            temperature_2m, relative_humidity_2m,
+            precipitation y wind_speed_10m.
+        fecha: Fecha opcional en formato YYYY-MM-DD.
+            Si se proporciona, todos los registros deben
+            corresponder a esa fecha.
+
+    Returns:
+        True si todas las validaciones se cumplen.
+
+    Raises:
+        ValueError: Si el DataFrame está vacío, faltan columnas,
+            existen fechas inválidas, registros duplicados,
+            mediciones incompletas, valores nulos o datos
+            meteorológicos fuera de los rangos permitidos.
+    """
     # Validar que existan registros
     if df.empty:
         raise ValueError("El DataFrame esta vacio")

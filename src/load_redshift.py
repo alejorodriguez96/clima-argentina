@@ -1,3 +1,12 @@
+"""Carga de datos meteorológicos desde Parquet hacia Amazon Redshift.
+
+Este módulo valida los archivos y registros meteorológicos antes
+de cargarlos en la tabla clima_raw.
+
+La carga utiliza una transacción para reemplazar los registros
+correspondientes a la fecha solicitada.
+"""
+
 import argparse
 import logging
 import os
@@ -34,14 +43,29 @@ logger = logging.getLogger(__name__)
 # ==========================================
 
 def cargar_clima(fecha):
-    """
-    Carga datos meteorologicos desde archivos Parquet
-    hacia Amazon Redshift.
+    """Carga los datos meteorológicos de una fecha en Redshift.
 
-    La carga reemplaza los registros de la fecha
-    indicada dentro de una transaccion.
-    """
+    Lee los archivos Parquet correspondientes a las ciudades
+    configuradas y valida su existencia y calidad.
 
+    Posteriormente reemplaza los registros de la fecha indicada
+    mediante una transacción DELETE, INSERT y COMMIT.
+
+    Args:
+        fecha: Fecha meteorológica que se desea cargar,
+            en formato YYYY-MM-DD.
+
+    Returns:
+        None. Los registros se almacenan en Amazon Redshift.
+
+    Raises:
+        ValueError: Si faltan archivos Parquet, existen archivos
+            inesperados, los datos no cumplen las validaciones
+            o el nombre del schema es inválido.
+        KeyError: Si falta la variable REDSHIFT_SCHEMA.
+        Exception: Si ocurre un error durante la conexión
+            o las operaciones de Redshift.
+    """
     # Obtener directorio de datos
     carpeta = obtener_data_dir() / "staging" / f"fecha={fecha}"
 

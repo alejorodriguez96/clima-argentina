@@ -1,3 +1,12 @@
+"""Utilidades de administración y diagnóstico de Amazon Redshift.
+
+Este módulo permite verificar conexiones, consultar el schema,
+crear tablas y comprobar los datos cargados.
+
+Las operaciones se pueden ejecutar mediante una interfaz
+de línea de comandos (CLI).
+"""
+
 import argparse
 import logging
 import os
@@ -24,10 +33,15 @@ logger = logging.getLogger(__name__)
 # ==========================================
 
 def obtener_schema():
-    """
-    Obtiene y valida el schema configurado.
-    """
+    """Obtiene y valida el nombre del schema de Redshift.
 
+    Returns:
+        Nombre del schema configurado en REDSHIFT_SCHEMA.
+
+    Raises:
+        KeyError: Si falta la variable REDSHIFT_SCHEMA.
+        ValueError: Si el nombre contiene caracteres no permitidos.
+    """
     schema = os.environ["REDSHIFT_SCHEMA"]
 
     if not re.fullmatch(r"[A-Za-z0-9_]+", schema):
@@ -41,7 +55,16 @@ def obtener_schema():
 # ==========================================
 
 def probar_conexion():
+    """Comprueba la conectividad con Amazon Redshift.
 
+    Ejecuta SELECT 1 y registra el resultado mediante logging.
+
+    Returns:
+        None. El resultado se registra en los logs.
+
+    Raises:
+        Exception: Si falla la conexión o la consulta SQL.
+    """
     conexion = conectar_redshift()
 
     try:
@@ -69,7 +92,18 @@ def probar_conexion():
 # ==========================================
 
 def verificar_schema():
+    """Comprueba si existe el schema configurado en Redshift.
 
+    Consulta information_schema.schemata y registra si
+    encuentra el schema indicado en REDSHIFT_SCHEMA.
+
+    Returns:
+        None. El resultado se registra mediante logging.
+
+    Raises:
+        ValueError: Si el nombre del schema es inválido.
+        Exception: Si falla la conexión o la consulta SQL.
+    """
     schema = obtener_schema()
     conexion = conectar_redshift()
 
@@ -111,7 +145,22 @@ def verificar_schema():
 # ==========================================
 
 def crear_tablas():
+    """Crea o verifica la tabla inicial de datos meteorológicos.
 
+    Lee la plantilla sql/create_tables.sql y reemplaza
+    el marcador {schema} por el schema configurado.
+
+    Ejecuta la consulta dentro de una transacción.
+
+    Returns:
+        None. Los cambios se aplican en Amazon Redshift.
+
+    Raises:
+        FileNotFoundError: Si no existe create_tables.sql.
+        ValueError: Si el schema es inválido o la plantilla
+            no contiene exactamente un marcador {schema}.
+        Exception: Si falla la conexión o la ejecución SQL.
+    """
     schema = obtener_schema()
 
     ruta_sql = (
@@ -171,7 +220,15 @@ def crear_tablas():
 # ==========================================
 
 def verificar_tabla():
+    """Consulta la cantidad total de registros en clima_raw.
 
+    Returns:
+        None. La cantidad se registra mediante logging.
+
+    Raises:
+        ValueError: Si el schema configurado es inválido.
+        Exception: Si falla la conexión o la consulta SQL.
+    """
     schema = obtener_schema()
 
     tabla = f'"{schema}".clima_raw'
@@ -205,7 +262,19 @@ def verificar_tabla():
 # ==========================================
 
 def validar_carga():
+    """Comprueba los registros meteorológicos cargados en Redshift.
 
+    Consulta la cantidad total de registros, los registros
+    agrupados por ciudad y los posibles duplicados por
+    ciudad y fecha/hora.
+
+    Returns:
+        None. Los resultados se registran mediante logging.
+
+    Raises:
+        ValueError: Si el schema configurado es inválido.
+        Exception: Si falla la conexión o alguna consulta SQL.
+    """
     schema = obtener_schema()
 
     tabla = f'"{schema}".clima_raw'
@@ -270,7 +339,18 @@ def validar_carga():
 # ==========================================
 
 def verificar_mart():
+    """Consulta los indicadores del mart climático diario.
 
+    Recupera las métricas meteorológicas calculadas por dbt
+    desde la tabla mart_clima_diario.
+
+    Returns:
+        None. Los registros se muestran mediante logging.
+
+    Raises:
+        ValueError: Si el schema configurado es inválido.
+        Exception: Si falla la conexión o la consulta SQL.
+    """
     schema = obtener_schema()
 
     tabla = f'"{schema}".mart_clima_diario'

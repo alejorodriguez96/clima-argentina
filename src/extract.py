@@ -1,3 +1,10 @@
+"""Extracción, transformación y almacenamiento de datos meteorológicos.
+
+Este módulo consulta Open-Meteo, transforma las respuestas
+en DataFrames, valida la calidad de los datos y genera
+archivos Parquet particionados por fecha.
+"""
+
 import argparse
 import logging
 from datetime import date
@@ -33,11 +40,19 @@ logger = logging.getLogger(__name__)
 # ==========================================
 
 def extraer_clima(latitud, longitud, fecha):
-    """
-    Consulta la API de Open-Meteo para obtener
-    datos meteorologicos horarios de una fecha.
-    """
+    """Obtiene las mediciones meteorológicas horarias de Open-Meteo.
 
+    Args:
+        latitud: Latitud geográfica de la ciudad.
+        longitud: Longitud geográfica de la ciudad.
+        fecha: Fecha solicitada en formato YYYY-MM-DD.
+
+    Returns:
+        Diccionario JSON con la respuesta de Open-Meteo.
+
+    Raises:
+        requests.RequestException: Si falla la solicitud HTTP.
+    """
     params = {
         "latitude": latitud,
         "longitude": longitud,
@@ -68,11 +83,19 @@ def extraer_clima(latitud, longitud, fecha):
 # ==========================================
 
 def transformar_clima(data, ciudad):
-    """
-    Transforma la respuesta de Open-Meteo
-    en un DataFrame de pandas.
-    """
+    """Transforma la respuesta de Open-Meteo en un DataFrame.
 
+    Args:
+        data: Diccionario con las mediciones horarias de la API.
+        ciudad: Nombre de la ciudad correspondiente a los datos.
+
+    Returns:
+        DataFrame con las mediciones y la columna ciudad.
+        La columna time se convierte a datetime.
+
+    Raises:
+        KeyError: Si la respuesta no contiene los datos horarios.
+    """
     df = pd.DataFrame(data["hourly"])
 
     # Agregar ciudad
@@ -89,11 +112,20 @@ def transformar_clima(data, ciudad):
 # ==========================================
 
 def guardar_parquet(df, ciudad, fecha):
-    """
-    Guarda los datos meteorologicos en Parquet,
-    dentro de una carpeta particionada por fecha.
-    """
+    """Guarda las mediciones en un archivo Parquet particionado.
 
+    Args:
+        df: DataFrame con los datos meteorológicos.
+        ciudad: Nombre de la ciudad utilizada para nombrar el archivo.
+        fecha: Fecha de procesamiento en formato YYYY-MM-DD.
+
+    Returns:
+        None. El resultado se almacena en el sistema de archivos.
+
+    Raises:
+        OSError: Si ocurre un error al crear el directorio
+            o escribir el archivo.
+    """
     # Obtener directorio configurado
     output_dir = (
         obtener_data_dir()
@@ -126,12 +158,22 @@ def guardar_parquet(df, ciudad, fecha):
 # ==========================================
 
 def ejecutar_pipeline(fecha):
-    """
-    Ejecuta la extraccion, transformacion,
-    validacion y almacenamiento de datos
-    para todas las ciudades configuradas.
-    """
+    """Ejecuta la extracción y preparación de los datos meteorológicos.
 
+    Recorre las ciudades configuradas y ejecuta las etapas
+    de extracción, transformación, validación y almacenamiento.
+
+    Args:
+        fecha: Fecha meteorológica a procesar en formato YYYY-MM-DD.
+
+    Returns:
+        None. Los datos válidos se guardan como archivos Parquet.
+
+    Raises:
+        ValueError: Si las mediciones no cumplen las reglas
+            de calidad definidas en validators.py.
+        requests.RequestException: Si falla la consulta a Open-Meteo.
+    """
     logger.info(
         "Iniciando pipeline meteorologico para %s",
         fecha

@@ -1,3 +1,11 @@
+"""Orquestación del pipeline meteorológico mediante Apache Airflow.
+
+Este DAG ejecuta la extracción, validación y carga de datos
+meteorológicos en Redshift y las transformaciones con dbt.
+
+Permite ejecuciones programadas y reprocesamientos manuales.
+"""
+
 import logging
 import os
 from datetime import datetime, timedelta
@@ -46,7 +54,11 @@ ZONA_ARGENTINA = ZoneInfo(
     },
 )
 def clima_argentina():
+    """Define las tareas y dependencias del pipeline meteorológico.
 
+    Organiza la extracción, la carga a Redshift y la ejecución
+    de dbt mediante tareas secuenciales de Airflow.
+    """
     # ==========================================
     # TAREA 1: EXTRAER Y PROCESAR CLIMA
     # ==========================================
