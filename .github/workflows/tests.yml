@@ -90,5 +90,4 @@ jobs:
           docker run --rm \
             -v "$PWD:/repo" \
             ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git --source=/repo --redact --exit-code=1
-            
+            git /repo --redact --exit-code=1
