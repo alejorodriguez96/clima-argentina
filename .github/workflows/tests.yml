@@ -25,6 +25,8 @@ jobs:
 
       - name: Descargar repositorio
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # ==========================================
       # 2. CONFIGURAR PYTHON Y CACHE
@@ -78,3 +80,15 @@ jobs:
           REDSHIFT_SCHEMA: schema_ci
         run: |
           dbt parse --no-partial-parse --project-dir dbt/clima_dbt --profiles-dir dbt/clima_dbt
+
+      # ==========================================
+      # 7. DETECTAR SECRETOS
+      # ==========================================
+
+      - name: Verificar secretos con Gitleaks
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.24.3 \
+            git --source=/repo --redact --exit-code=1
+            
