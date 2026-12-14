@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 import requests
 from airflow.sdk import Param, Variable, dag, get_current_context, task
 
+from src.airflow_callbacks import registrar_fallo
 from src.dbt_utils import validar_respuesta_dbt
 from src.fechas import ZONA_ARGENTINA, obtener_fecha_procesamiento
 
@@ -83,7 +84,8 @@ def clima_argentina():
 
     @task(
         retries=2,
-        retry_delay=timedelta(minutes=5)
+        retry_delay=timedelta(minutes=5),
+        on_failure_callback=registrar_fallo,
     )
     def procesar_clima():
 
@@ -150,7 +152,8 @@ def clima_argentina():
 
     @task(
         retries=2,
-        retry_delay=timedelta(minutes=5)
+        retry_delay=timedelta(minutes=5),
+        on_failure_callback=registrar_fallo,
     )
     def cargar_redshift(fecha):
 
@@ -174,7 +177,8 @@ def clima_argentina():
 
     @task(
         retries=2,
-        retry_delay=timedelta(minutes=5)
+        retry_delay=timedelta(minutes=5),
+        on_failure_callback=registrar_fallo,
     )
     def ejecutar_dbt():
 
