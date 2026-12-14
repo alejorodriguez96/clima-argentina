@@ -1,12 +1,27 @@
+import logging
+import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from airflow.sdk import dag, task, get_current_context
+import requests
+from airflow.sdk import Param, dag, get_current_context, task
+
+from src.fechas import obtener_fecha_procesamiento
+
+# ==========================================
+# CONFIGURACION
+# ==========================================
+
+logger = logging.getLogger(__name__)
+
+ZONA_ARGENTINA = ZoneInfo(
+    "America/Argentina/Buenos_Aires"
+)
 
 
-# Zona horaria de Argentina
-ZONA_ARGENTINA = ZoneInfo("America/Argentina/Buenos_Aires")
-
+# ==========================================
+# DAG
+# ==========================================
 
 @dag(
     dag_id="clima_argentina",
@@ -18,6 +33,19 @@ ZONA_ARGENTINA = ZoneInfo("America/Argentina/Buenos_Aires")
     catchup=False,
     max_active_runs=1,
     tags=["clima", "argentina"],
+
+    # Permitir indicar una fecha manualmente
+    params={
+        "fecha": Param(
+            None,
+            type=["null", "string"],
+            description=(
+                "Fecha meteorologica a procesar "
+                "en formato YYYY-MM-DD. "
+                "Dejar vacio para usar el calculo automatico."
+            ),
+        )
+    },
 )
 def clima_argentina():
 
@@ -44,21 +72,73 @@ def clima_argentina():
             ZONA_ARGENTINA
         )
 
-        # Fecha meteorologica que vamos a procesar
-        fecha = (fin.date() - timedelta(days=1)).isoformat()
+        fecha = obtener_fecha_procesamiento(
+            context["params"].get("fecha"),
+            fin
+        )
 
-        print(f"Inicio del intervalo: {inicio}")
-        print(f"Fin del intervalo: {fin}")
-        print(f"Fecha calculada: {fecha}")
+        logger.info("Fecha seleccionada: %s", fecha)
+
+        # Fecha opcional desde la interfaz de Airflow
+        fecha_manual = context["params"].get("fecha")
+
+        if fecha_manual is None or fecha_manual == "":
+            fecha = fecha_automatica
+
+            logger.info(
+                "Usando fecha automatica: %s",
+                fecha
+            )
+
+        else:
+            # Validar formato YYYY-MM-DD
+            try:
+                fecha_validada = date.fromisoformat(
+                    fecha_manual
+                )
+
+                if fecha_validada.isoformat() != fecha_manual:
+                    raise ValueError(
+                        "Formato de fecha invalido"
+                    )
+
+            except (ValueError, TypeError) as exc:
+                raise ValueError(
+                    "La fecha manual debe tener "
+                    "formato YYYY-MM-DD"
+                ) from exc
+
+            fecha = fecha_validada.isoformat()
+
+            logger.info(
+                "Usando fecha manual: %s",
+                fecha
+            )
+
+        logger.info(
+            "Inicio del intervalo: %s",
+            inicio
+        )
+
+        logger.info(
+            "Fin del intervalo: %s",
+            fin
+        )
+
+        logger.info(
+            "Procesando clima para %s",
+            fecha
+        )
 
         # Ejecutar extraccion
-        print(f"Procesando clima para {fecha}")
-
         ejecutar_pipeline(fecha)
 
-        print(f"Extraccion finalizada para {fecha}")
+        logger.info(
+            "Extraccion finalizada para %s",
+            fecha
+        )
 
-        # Pasar la fecha a la siguiente tarea
+        # Pasar fecha a la siguiente tarea
         return fecha
 
     # ==========================================
@@ -73,11 +153,17 @@ def clima_argentina():
 
         from src.load_redshift import cargar_clima
 
-        print(f"Iniciando carga a Redshift para {fecha}")
+        logger.info(
+            "Iniciando carga a Redshift para %s",
+            fecha
+        )
 
         cargar_clima(fecha)
 
-        print(f"Carga a Redshift finalizada para {fecha}")
+        logger.info(
+            "Carga a Redshift finalizada para %s",
+            fecha
+        )
 
     # ==========================================
     # TAREA 3: EJECUTAR DBT
@@ -89,12 +175,9 @@ def clima_argentina():
     )
     def ejecutar_dbt():
 
-        import os
-        import requests
-
         token = os.environ["DBT_SERVICE_TOKEN"]
 
-        print("Iniciando dbt build")
+        logger.info("Iniciando dbt build")
 
         respuesta = requests.post(
             "http://dbt:5000/run",
@@ -111,9 +194,14 @@ def clima_argentina():
                 f"Fallo dbt: {resultado.get('stderr')}"
             )
 
-        print("dbt build ejecutado correctamente")
+        logger.info(
+            "dbt build ejecutado correctamente"
+        )
 
-        print(resultado.get("stdout", "")[-3000:])
+        logger.info(
+            "%s",
+            resultado.get("stdout", "")[-3000:]
+        )
 
     # ==========================================
     # DEFINIR DEPENDENCIAS
