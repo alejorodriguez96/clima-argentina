@@ -1,46 +1,94 @@
-import os
 import argparse
+import logging
+import os
+import re
 from datetime import date
-from pathlib import Path
 
 import pandas as pd
 
-from redshift_connection import conectar_redshift
+# ==========================================
+# IMPORTS DEL PROYECTO
+# ==========================================
 
+try:
+    from src.config import CIUDADES, obtener_data_dir
+    from src.redshift_connection import conectar_redshift
+    from src.validators import validar_clima
+except ModuleNotFoundError as exc:
+    if exc.name != "src":
+        raise
+    from config import CIUDADES, obtener_data_dir
+    from redshift_connection import conectar_redshift
+    from validators import validar_clima
+
+
+# ==========================================
+# CONFIGURACION
+# ==========================================
+
+logger = logging.getLogger(__name__)
+
+
+# ==========================================
+# 1. CARGA A REDSHIFT
+# ==========================================
 
 def cargar_clima(fecha):
+    """
+    Carga datos meteorologicos desde archivos Parquet
+    hacia Amazon Redshift.
 
-    carpeta = (
-        Path("/opt/airflow/data/staging")
-        if Path("/opt/airflow/data/staging").exists()
-        else Path("data/staging")
-    ) / f"fecha={fecha}"
+    La carga reemplaza los registros de la fecha
+    indicada dentro de una transaccion.
+    """
+
+    # Obtener directorio de datos
+    carpeta = obtener_data_dir() / "staging" / f"fecha={fecha}"
+
     archivos = sorted(carpeta.glob("*.parquet"))
 
-    if len(archivos) != 5:
+    # Generar nombres esperados segun ciudades configuradas
+    esperados = {
+        "clima_"
+        + ciudad.lower()
+            .replace(" ", "_")
+            .replace("ó", "o")
+        + ".parquet"
+        for ciudad in CIUDADES
+    }
+
+    # Obtener archivos encontrados
+    encontrados = {
+        archivo.name
+        for archivo in archivos
+    }
+
+    # Validar archivos
+    if encontrados != esperados:
         raise ValueError(
-            f"Se esperaban 5 archivos Parquet y se encontraron {len(archivos)}"
+            f"Archivos faltantes: {esperados - encontrados}. "
+            f"Archivos inesperados: {encontrados - esperados}"
         )
 
-    # Leer los archivos
+    logger.info(
+        "Archivos Parquet validados para %s: %s",
+        fecha,
+        len(archivos)
+    )
+
+    # Leer archivos Parquet
     df = pd.concat(
         [pd.read_parquet(archivo) for archivo in archivos],
         ignore_index=True
     )
 
-    # Validar los datos
-    if df.empty:
-        raise ValueError("No hay datos para cargar")
+    # Validar calidad y fecha
+    validar_clima(df, fecha=fecha)
 
-    if df.duplicated(subset=["ciudad", "time"]).any():
-        raise ValueError("Hay registros duplicados")
-
+    # Normalizar fecha y hora
     df["time"] = pd.to_datetime(df["time"])
 
-    if not df["time"].dt.date.eq(date.fromisoformat(fecha)).all():
-        raise ValueError("Hay registros de otra fecha")
-
-    # Preparar los registros para Redshift
+    # Preparar registros para Redshift
     columnas = [
         "ciudad",
         "time",
@@ -51,31 +99,39 @@ def cargar_clima(fecha):
     ]
 
     registros = [
-        tuple(None if pd.isna(v) else v for v in fila)
+        tuple(None if pd.isna(valor) else valor for valor in fila)
         for fila in df[columnas].itertuples(index=False, name=None)
     ]
 
+    # Obtener schema configurado
+    schema = os.environ["REDSHIFT_SCHEMA"]
+
+    # Validar identificador SQL
+    if not re.fullmatch(r"[A-Za-z0-9_]+", schema):
+        raise ValueError("Nombre de schema invalido")
+
+    tabla = f'"{schema}".clima_raw'
+
+    logger.info(
+        "Iniciando carga de %s registros para %s",
+        len(registros),
+        fecha
+    )
+
+    # Conectar a Redshift
     conexion = conectar_redshift()
 
     try:
         cursor = conexion.cursor()
 
         try:
-            schema = os.environ["REDSHIFT_SCHEMA"]
-
-            # Validar el nombre del schema
-            if not schema.replace("_", "").isalnum():
-                raise ValueError("Nombre de schema inválido")
-
-            tabla = f'"{schema}".clima_raw'
-
-            # Eliminar únicamente la fecha que vamos a recargar
+            # Eliminar registros existentes de la fecha
             cursor.execute(
                 f"DELETE FROM {tabla} WHERE CAST(fecha_hora AS DATE) = %s",
                 (fecha,)
             )
 
-            # Insertar los datos actualizados
+            # Insertar registros actualizados
             cursor.executemany(
                 f"""
                 INSERT INTO {tabla} (
@@ -91,32 +147,61 @@ def cargar_clima(fecha):
                 registros
             )
 
+            # Confirmar transaccion
             conexion.commit()
 
-            print(f"Carga exitosa para {fecha}")
-            print(f"Registros cargados: {len(registros)}")
+            logger.info(
+                "Carga exitosa para %s",
+                fecha
+            )
+
+            logger.info(
+                "Registros cargados: %s",
+                len(registros)
+            )
 
         finally:
             cursor.close()
 
     except Exception:
         conexion.rollback()
+
+        logger.exception(
+            "Error durante la carga a Redshift para %s",
+            fecha
+        )
+
         raise
 
     finally:
         conexion.close()
 
 
+# ==========================================
+# 2. PUNTO DE ENTRADA
+# ==========================================
+
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser()
+    # Configurar logging para ejecucion directa
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+    )
+
+    parser = argparse.ArgumentParser(
+        description="Carga de datos meteorologicos a Redshift"
+    )
 
     parser.add_argument(
         "--fecha",
         required=True,
-        type=date.fromisoformat
+        type=date.fromisoformat,
+        help="Fecha a procesar en formato YYYY-MM-DD"
     )
 
     args = parser.parse_args()
 
-    cargar_clima(args.fecha.isoformat())
+    cargar_clima(
+        args.fecha.isoformat()
+    )

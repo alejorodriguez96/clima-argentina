@@ -23,6 +23,11 @@ x-airflow-common: &airflow-common
     # Autenticacion del servicio dbt
     DBT_SERVICE_TOKEN: ${DBT_SERVICE_TOKEN:?Token requerido}
 
+    # Directorio compartido de datos
+    DATA_DIR: /opt/airflow/data
+
+    PYTHONPATH: /opt/airflow
+
   volumes:
     - ./airflow/dags:/opt/airflow/dags
     - ./airflow/logs:/opt/airflow/logs

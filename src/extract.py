@@ -1,31 +1,42 @@
 import argparse
+import logging
 from datetime import date
-from pathlib import Path
 
 import pandas as pd
 import requests
 
+# ==========================================
+# IMPORTS DEL PROYECTO
+# ==========================================
+
+try:
+    from src.config import CIUDADES, obtener_data_dir
+    from src.validators import validar_clima
+except ModuleNotFoundError as exc:
+    if exc.name != "src":
+        raise
+    from config import CIUDADES, obtener_data_dir
+    from validators import validar_clima
+
 
 # ==========================================
-# CONFIGURACIÓN
+# CONFIGURACION
 # ==========================================
 
 URL = "https://archive-api.open-meteo.com/v1/archive"
 
-CIUDADES = {
-    "Buenos Aires": (-34.60, -58.38),
-    "Córdoba": (-31.42, -64.18),
-    "Rosario": (-32.95, -60.64),
-    "Mendoza": (-32.89, -68.84),
-    "Bariloche": (-41.13, -71.31)
-}
+logger = logging.getLogger(__name__)
 
 
 # ==========================================
-# 1. EXTRACCIÓN
+# 1. EXTRACCION
 # ==========================================
 
 def extraer_clima(latitud, longitud, fecha):
+    """
+    Consulta la API de Open-Meteo para obtener
+    datos meteorologicos horarios de una fecha.
+    """
 
     params = {
         "latitude": latitud,
@@ -53,62 +64,49 @@ def extraer_clima(latitud, longitud, fecha):
 
 
 # ==========================================
-# 2. TRANSFORMACIÓN
+# 2. TRANSFORMACION
 # ==========================================
 
 def transformar_clima(data, ciudad):
+    """
+    Transforma la respuesta de Open-Meteo
+    en un DataFrame de pandas.
+    """
 
     df = pd.DataFrame(data["hourly"])
 
-    # Agregamos la ciudad
+    # Agregar ciudad
     df["ciudad"] = ciudad
 
-    # Convertimos la fecha y hora
+    # Convertir fecha y hora
     df["time"] = pd.to_datetime(df["time"])
 
     return df
 
 
 # ==========================================
-# 3. VALIDACIONES DE CALIDAD
-# ==========================================
-
-def validar_clima(df):
-
-    # Validar que existan registros
-    if df.empty:
-        raise ValueError("El DataFrame está vacío")
-
-    # Validar registros duplicados
-    if df.duplicated(subset=["ciudad", "time"]).any():
-        raise ValueError("Existen registros duplicados")
-
-    # Validar humedad entre 0 y 100
-    if not df["relative_humidity_2m"].dropna().between(0, 100).all():
-        raise ValueError("Existen valores de humedad inválidos")
-
-    # Validar temperatura numérica
-    if not pd.api.types.is_numeric_dtype(df["temperature_2m"]):
-        raise ValueError("La temperatura debe ser numérica")
-
-    return True
-
-
-# ==========================================
-# 4. ALMACENAMIENTO EN PARQUET
+# 3. ALMACENAMIENTO EN PARQUET
 # ==========================================
 
 def guardar_parquet(df, ciudad, fecha):
+    """
+    Guarda los datos meteorologicos en Parquet,
+    dentro de una carpeta particionada por fecha.
+    """
 
-    # Carpeta particionada por fecha
-    output_dir = Path("data/staging") / f"fecha={fecha}"
+    # Obtener directorio configurado
+    output_dir = (
+        obtener_data_dir()
+        / "staging"
+        / f"fecha={fecha}"
+    )
 
     output_dir.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    # Nombre del archivo
+    # Normalizar nombre de ciudad
     nombre_archivo = (
         ciudad.lower()
         .replace(" ", "_")
@@ -123,53 +121,84 @@ def guardar_parquet(df, ciudad, fecha):
         index=False
     )
 
-    print(f"Archivo guardado: {ruta}")
+    logger.info(
+        "Archivo guardado: %s",
+        ruta
+    )
 
 
 # ==========================================
-# 5. EJECUCIÓN DEL PIPELINE
+# 4. EJECUCION DEL PIPELINE
 # ==========================================
 
 def ejecutar_pipeline(fecha):
+    """
+    Ejecuta la extraccion, transformacion,
+    validacion y almacenamiento de datos
+    para todas las ciudades configuradas.
+    """
+
+    logger.info(
+        "Iniciando pipeline meteorologico para %s",
+        fecha
+    )
 
     for ciudad, (latitud, longitud) in CIUDADES.items():
 
-        print(f"Procesando {ciudad} para {fecha}...")
+        logger.info(
+            "Procesando %s para %s...",
+            ciudad,
+            fecha
+        )
 
-        # Extraer
+        # Extraer datos
         data = extraer_clima(
             latitud,
             longitud,
             fecha
         )
 
-        # Transformar
+        # Transformar datos
         df = transformar_clima(
             data,
             ciudad
         )
 
-        # Validar
-        validar_clima(df)
+        # Validar calidad
+        validar_clima(df, fecha=fecha)
 
-        # Guardar
+        # Guardar Parquet
         guardar_parquet(
             df,
             ciudad,
             fecha
         )
 
-        print(f"{ciudad} procesada correctamente")
+        logger.info(
+            "%s procesada correctamente",
+            ciudad
+        )
+
+    logger.info(
+        "Pipeline meteorologico finalizado para %s",
+        fecha
+    )
 
 
 # ==========================================
-# 6. PUNTO DE ENTRADA
+# 5. PUNTO DE ENTRADA
 # ==========================================
 
 if __name__ == "__main__":
 
+    # Configurar logging para ejecucion directa
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+    )
+
     parser = argparse.ArgumentParser(
-        description="Pipeline de clima histórico de Argentina"
+        description="Pipeline de clima historico de Argentina"
     )
 
     parser.add_argument(

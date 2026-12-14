@@ -1,0 +1,42 @@
+import os
+from pathlib import Path
+
+# ==========================================
+# 1. CONFIGURACION DE CIUDADES
+# ==========================================
+
+CIUDADES = {
+    "Buenos Aires": (-34.60, -58.38),
+    "Córdoba": (-31.42, -64.18),
+    "Rosario": (-32.95, -60.64),
+    "Mendoza": (-32.89, -68.84),
+    "Bariloche": (-41.13, -71.31),
+}
+
+
+# ==========================================
+# 2. CONFIGURACION DE DIRECTORIOS
+# ==========================================
+
+def obtener_data_dir():
+    """
+    Devuelve el directorio donde se almacenan los datos.
+
+    - Si existe DATA_DIR, utiliza esa ruta.
+    - Si no existe, utiliza la carpeta data/
+      ubicada en la raiz del proyecto.
+
+    Permite ejecutar el pipeline tanto localmente
+    como dentro de Docker.
+    """
+
+    directorio_por_defecto = (
+        Path(__file__).resolve().parent.parent / "data"
+    )
+
+    data_dir = os.getenv(
+        "DATA_DIR",
+        str(directorio_por_defecto)
+    )
+
+    return Path(data_dir).expanduser().resolve()

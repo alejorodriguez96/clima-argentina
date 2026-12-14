@@ -31,10 +31,6 @@ def clima_argentina():
     )
     def procesar_clima():
 
-        import sys
-
-        sys.path.insert(0, "/opt/airflow")
-
         from src.extract import ejecutar_pipeline
 
         context = get_current_context()
@@ -75,11 +71,7 @@ def clima_argentina():
     )
     def cargar_redshift(fecha):
 
-        import sys
-
-        sys.path.insert(0, "/opt/airflow/src")
-
-        from load_redshift import cargar_clima
+        from src.load_redshift import cargar_clima
 
         print(f"Iniciando carga a Redshift para {fecha}")
 
