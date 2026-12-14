@@ -1,100 +1,104 @@
 # 🌤️ Clima Argentina
-## Pipeline de Data Engineering con Airflow, Redshift y dbt
 
-Proyecto desarrollado para el Trabajo Práctico de Data Engineering Applications del ITBA.
+### Pipeline de Data Engineering con Airflow, Amazon Redshift y dbt
 
-El objetivo es construir un pipeline de datos meteorológicos automatizado, incremental, idempotente y reproducible mediante Docker.
+https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml/badge.svg?branch=dev](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml)
 
-El proyecto obtiene datos históricos de Open-Meteo para ciudades argentinas configuradas dinámicamente, los almacena en archivos Parquet, los carga en Amazon Redshift y utiliza dbt para generar indicadores analíticos y ejecutar controles de calidad.
+Proyecto desarrollado para el Trabajo Práctico de **Data Engineering Applications del ITBA**.
 
-La solución incorpora:
+Clima Argentina implementa un pipeline automatizado que obtiene datos meteorológicos históricos desde Open-Meteo, los procesa con Python, los almacena en Parquet, los carga en Amazon Redshift y genera indicadores analíticos mediante dbt.
 
-- Extracción y transformación con Python.
-- Configuración centralizada de ciudades.
-- Validaciones de calidad de datos.
-- Almacenamiento particionado en Parquet.
-- Carga transaccional e idempotente a Redshift.
-- Transformaciones analíticas con dbt.
-- Orquestación mediante Apache Airflow.
-- Tests unitarios automatizados.
-- Integración continua mediante GitHub Actions.
-- Ejecución reproducible mediante Docker Compose.
+El pipeline está orquestado con Apache Airflow y utiliza Docker Compose para facilitar su ejecución y reproducibilidad.
+
+## 🚀 Características principales
+
+- Extracción de datos desde Open-Meteo.
+- Procesamiento de cinco ciudades argentinas.
+- Configuración dinámica de ciudades.
+- Almacenamiento en archivos Parquet.
+- Carga transaccional e idempotente en Redshift.
+- Transformaciones SQL mediante dbt.
+- Validaciones automáticas de calidad.
+- Ejecución programada mediante Airflow.
+- Reprocesamiento manual de fechas.
+- Tests unitarios con pytest.
+- Calidad de código mediante Ruff.
+- Integración continua con GitHub Actions.
+- Automatización de comandos mediante Makefile.
+- Configuración mediante variables de entorno.
 
 ---
 
-## 1. Arquitectura del proyecto
+## 1. Arquitectura
 
-El pipeline sigue este flujo:
+El pipeline sigue una arquitectura ELT:
 
 ```text
-Open-Meteo
-    |
-    v
-Python (extracción)
-    |
-    v
-Validaciones de calidad
-    |
-    v
-Archivos Parquet
-    |
-    v
-Amazon Redshift (clima_raw)
-    |
-    v
-dbt (stg_clima)
-    |
-    v
-dbt (mart_clima_diario)
-    |
-    v
-Tests de calidad
+             Open-Meteo API
+                   |
+                   v
+          Python - Extracción
+                   |
+                   v
+          Validación de datos
+                   |
+                   v
+             Parquet
+                   |
+                   v
+        Amazon Redshift
+             clima_raw
+                   |
+                   v
+          dbt - stg_clima
+                   |
+                   v
+       dbt - mart_clima_diario
+                   |
+                   v
+         Tests de calidad
 ```
 
-Apache Airflow se encarga de orquestar las etapas.
+**Apache Airflow** orquesta las tareas y administra sus dependencias, reintentos y ejecuciones.
 
-Docker Compose permite ejecutar los servicios en contenedores independientes.
+**Docker Compose** permite ejecutar los servicios en contenedores independientes.
 
-### Tecnologías utilizadas
+### Tecnologías
 
 | Tecnología | Función |
 |---|---|
 | Python 3.12 | Extracción y procesamiento |
-| Open-Meteo | API meteorológica |
-| Pandas | Procesamiento y validación |
-| PyArrow | Almacenamiento Parquet |
+| Open-Meteo | Fuente de datos meteorológicos |
+| Pandas | Transformación y validación |
+| PyArrow | Archivos Parquet |
 | Apache Airflow 3 | Orquestación |
 | Amazon Redshift | Data Warehouse |
 | dbt Core 1.11.2 | Transformaciones SQL |
-| dbt Redshift 1.11.2 | Adaptador de Redshift |
 | PostgreSQL 16 | Metadatos de Airflow |
 | Docker Compose | Contenedores |
-| pytest | Tests automatizados |
-| Ruff | Calidad del código Python |
+| pytest | Tests unitarios |
+| Ruff | Calidad del código |
 | GitHub Actions | Integración continua |
-| Git y GitHub | Control de versiones |
 
 ---
 
 ## 2. Datos meteorológicos
 
-El pipeline procesa información de cinco ciudades configuradas inicialmente:
+El proyecto procesa inicialmente cinco ciudades:
 
-- Buenos Aires.
-- Córdoba.
-- Rosario.
-- Mendoza.
-- Bariloche.
+- Buenos Aires
+- Córdoba
+- Rosario
+- Mendoza
+- Bariloche
 
-Las ciudades y sus coordenadas se administran desde:
+Las ciudades y coordenadas están centralizadas en:
 
 `src/config.py`
 
-La cantidad de ciudades no está fijada directamente en la lógica de extracción y carga.
+Es posible incorporar nuevas ciudades sin modificar la lógica principal del pipeline.
 
-Esto permite incorporar nuevas ciudades modificando la configuración centralizada.
-
-### Variables meteorológicas
+### Variables
 
 Para cada ciudad se obtienen:
 
@@ -104,51 +108,29 @@ Para cada ciudad se obtienen:
 - Precipitación.
 - Velocidad del viento.
 
-### Frecuencia de los datos
+Los datos tienen frecuencia horaria.
 
-Los datos son horarios.
-
-Para un día completo:
+Para un día completo se esperan:
 
 - 24 mediciones por ciudad.
-- 5 ciudades configuradas inicialmente.
-- 120 registros meteorológicos esperados.
+- 120 registros diarios para las cinco ciudades.
 
-La cantidad total de registros depende de las ciudades configuradas y las fechas procesadas.
+### Calidad de datos
 
-### Calidad de los datos
+El módulo `src/validators.py` verifica:
 
-Antes de almacenar o cargar información, el pipeline verifica:
+- Existencia de registros.
+- Columnas obligatorias.
+- Fechas válidas.
+- Ausencia de duplicados.
+- Ausencia de mediciones nulas.
+- Rangos válidos de temperatura y humedad.
+- Precipitación y viento no negativos.
+- Exactamente 24 mediciones por ciudad y día.
+- Horas completas entre 00:00 y 23:00.
+- Correspondencia con la fecha solicitada.
 
-1. Que existan registros.
-2. Que estén presentes las columnas obligatorias.
-3. Que las fechas sean válidas.
-4. Que no existan duplicados por ciudad y fecha/hora.
-5. Que cada ciudad tenga exactamente 24 mediciones por fecha.
-6. Que las mediciones correspondan a las 24 horas del día.
-7. Que las mediciones se encuentren en horas exactas.
-8. Que no existan valores meteorológicos nulos.
-9. Que la temperatura esté dentro del rango configurado.
-10. Que la humedad esté entre 0 y 100 %.
-11. Que la precipitación sea mayor o igual a cero.
-12. Que la velocidad del viento sea mayor o igual a cero.
-13. Que los registros correspondan a la fecha solicitada, cuando corresponda.
-
-Las reglas están centralizadas en:
-
-`src/validators.py`
-
-Si los datos no cumplen las condiciones, la validación genera un error y evita continuar con la etapa correspondiente.
-
-Esto es importante porque los datos históricos de Open-Meteo pueden no estar completamente disponibles inmediatamente después de finalizar un día.
-
-El proyecto utiliza la zona horaria:
-
-`America/Argentina/Buenos_Aires`
-
-La regla de 24 horas está diseñada para esta configuración.
-
-Si se incorporan zonas horarias con cambios de horario de verano, deberá revisarse.
+Si alguna validación falla, el pipeline detiene el procesamiento antes de cargar datos incorrectos.
 
 ---
 
@@ -157,159 +139,83 @@ Si se incorporan zonas horarias con cambios de horario de verano, deberá revisa
 ```text
 clima-argentina/
 |
-|-- .github/
-|   |-- workflows/
-|       |-- tests.yml
+|-- .github/workflows/
+|   |-- tests.yml
 |
 |-- airflow/
 |   |-- dags/
 |   |   |-- clima_argentina_dag.py
 |   |-- Dockerfile
-|   |-- logs/
-|   |-- plugins/
 |
 |-- dbt/
 |   |-- Dockerfile
 |   |-- dbt_service.py
-|   |
 |   |-- clima_dbt/
 |       |-- dbt_project.yml
 |       |-- profiles.yml
-|       |
 |       |-- models/
-|       |   |-- staging/
-|       |   |   |-- _sources.yml
-|       |   |   |-- stg_clima.sql
-|       |   |
-|       |   |-- marts/
-|       |       |-- _mart_clima_diario.yml
-|       |       |-- mart_clima_diario.sql
-|       |
 |       |-- tests/
-|           |-- test_calidad_clima.sql
 |
 |-- src/
 |   |-- config.py
 |   |-- extract.py
+|   |-- fechas.py
 |   |-- load_redshift.py
 |   |-- redshift_connection.py
 |   |-- redshift_utils.py
 |   |-- validators.py
 |
 |-- tests/
-|   |-- test_extract.py
-|   |-- test_transform.py
 |   |-- test_api.py
+|   |-- test_extract.py
+|   |-- test_fechas.py
 |   |-- test_load_redshift.py
+|   |-- test_transform.py
 |
 |-- sql/
 |   |-- create_tables.sql
 |
-|-- data/
-|   |-- staging/
+|-- docs/
+|   |-- instalacion.md
+|   |-- troubleshooting.md
 |
 |-- docker-compose.yml
 |-- Dockerfile
+|-- Makefile
 |-- requirements.txt
 |-- requirements-dev.txt
 |-- pytest.ini
-|-- .dockerignore
-|-- .gitignore
 |-- .env.example
+|-- .gitignore
 |-- README.md
 ```
 
-### Organización del código
-
-| Archivo | Responsabilidad |
-|---|---|
-| `config.py` | Configuración de ciudades y directorios |
-| `extract.py` | Extracción, transformación y almacenamiento |
-| `validators.py` | Reglas compartidas de calidad |
-| `load_redshift.py` | Carga de datos a Redshift |
-| `redshift_connection.py` | Creación de conexiones |
-| `redshift_utils.py` | Creación de tablas, consultas y diagnósticos mediante CLI |
-
-### Archivos sensibles y generados
-
-No deben publicarse:
-
-- `.env`
-- Credenciales reales.
-- Tokens de autenticación.
-- Archivos Parquet generados.
-- Logs que puedan contener información sensible.
-- Entornos virtuales.
-- Archivos temporales de ejecución.
-
-El archivo `profiles.yml` está versionado porque utiliza variables de entorno y no contiene credenciales escritas directamente.
+Los archivos generados, logs, entornos virtuales y credenciales reales no deben publicarse en GitHub.
 
 ---
 
-## 4. Requisitos para ejecutar el proyecto
+## 4. Inicio rápido
 
-Para replicar el proyecto se necesita:
+### Requisitos
 
-1. Git.
-2. Docker Desktop o Docker Engine con Docker Compose.
-3. Acceso a Internet.
-4. Credenciales autorizadas de Amazon Redshift.
-5. Acceso de red al clúster de Redshift.
-6. Puerto local 8080 disponible.
+- Git.
+- Docker Desktop con Docker Compose.
+- Acceso a Internet.
+- Credenciales autorizadas de Amazon Redshift.
+- Acceso de red al clúster.
+- Puerto 8080 disponible.
 
-No es necesario instalar Airflow ni dbt directamente en Windows.
-
-Ambas herramientas se ejecutan mediante Docker.
-
-Para ejecutar los tests localmente se recomienda Python 3.12.
-
-### Importante
-
-Docker permite reproducir el entorno de ejecución, pero no proporciona automáticamente acceso a Redshift.
-
-Si el clúster utiliza restricciones de red, puede ser necesario configurar una VPN.
-
----
-
-## 5. Clonar el proyecto
-
-Abrir una terminal y ejecutar:
+### Clonar el repositorio
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
-```
-
-Ingresar al proyecto:
-
-```bash
+git clone https://github.com/smoreyra/clima-argentina.git
 cd clima-argentina
-```
-
-Seleccionar la rama de desarrollo:
-
-```bash
 git checkout dev
 ```
 
-Reemplazar `<URL_DEL_REPOSITORIO>` por la dirección real del repositorio.
+### Configurar variables de entorno
 
-La rama `dev` contiene los cambios de desarrollo.
-
-La integración definitiva a `main` se realizará mediante un Pull Request cuando el proyecto esté validado.
-
----
-
-## 6. Configurar variables de entorno
-
-En la raíz del proyecto se incluye:
-
-`.env.example`
-
-Este archivo sirve como plantilla de configuración.
-
-Crear una copia llamada:
-
-`.env`
+Crear una copia de `.env.example`.
 
 En PowerShell:
 
@@ -317,490 +223,159 @@ En PowerShell:
 Copy-Item .env.example .env
 ```
 
-Completar las variables necesarias:
+Completar las variables:
 
 ```dotenv
-AIRFLOW_JWT_SECRET=REEMPLAZAR_CON_SECRETO_ALEATORIO
+AIRFLOW_JWT_SECRET=REEMPLAZAR
+DBT_SERVICE_TOKEN=REEMPLAZAR
 
-DBT_SERVICE_TOKEN=REEMPLAZAR_CON_TOKEN_ALEATORIO
-
-REDSHIFT_HOST=HOST_AUTORIZADO
+REDSHIFT_HOST=REEMPLAZAR
 REDSHIFT_PORT=5439
-REDSHIFT_DATABASE=BASE_AUTORIZADA
-REDSHIFT_USER=USUARIO_AUTORIZADO
-REDSHIFT_PASSWORD=CONTRASENA_AUTORIZADA
-REDSHIFT_SCHEMA=SCHEMA_AUTORIZADO
+REDSHIFT_DATABASE=REEMPLAZAR
+REDSHIFT_USER=REEMPLAZAR
+REDSHIFT_PASSWORD=REEMPLAZAR
+REDSHIFT_SCHEMA=REEMPLAZAR
 ```
 
-Los valores deben reemplazarse por las credenciales correspondientes al entorno.
+El archivo `.env` contiene información sensible y está excluido de Git.
 
-### Generación de tokens
+El proyecto ya incluye `dbt/clima_dbt/profiles.yml`, que utiliza `env_var()` para obtener las credenciales.
 
-Se pueden generar valores aleatorios utilizando Python:
+No es necesario modificar manualmente las referencias al schema en los modelos SQL.
 
-```bash
-python -c "import secrets; print(secrets.token_hex(32))"
-```
-
-Para generar otro token:
-
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
-Utilizar un token diferente para cada variable.
-
-### Seguridad
-
-El archivo `.env`:
-
-- No debe subirse a GitHub.
-- No debe compartirse públicamente.
-- No debe incluirse en imágenes Docker.
-- Debe permanecer excluido mediante `.gitignore`.
-
----
-
-## 7. Configurar dbt
-
-El proyecto ya incluye el archivo:
-
-`dbt/clima_dbt/profiles.yml`
-
-No es necesario crearlo manualmente.
-
-Este archivo utiliza variables de entorno para configurar la conexión con Amazon Redshift.
-
-Ejemplo:
-
-```yaml
-clima_dbt:
-  target: dev
-
-  outputs:
-    dev:
-      type: redshift
-
-      host: "{{ env_var('REDSHIFT_HOST') }}"
-      port: "{{ env_var('REDSHIFT_PORT') | int }}"
-
-      dbname: "{{ env_var('REDSHIFT_DATABASE') }}"
-
-      user: "{{ env_var('REDSHIFT_USER') }}"
-      password: "{{ env_var('REDSHIFT_PASSWORD') }}"
-
-      schema: "{{ env_var('REDSHIFT_SCHEMA') }}"
-
-      threads: 2
-      sslmode: require
-```
-
-### Configuración del schema
-
-El schema de Redshift se configura mediante:
-
-`REDSHIFT_SCHEMA`
-
-El proyecto utiliza esa variable para determinar el destino de los datos.
-
-La configuración del schema se encuentra parametrizada.
-
-Por lo tanto, no es necesario modificar manualmente las referencias al schema en:
-
-- `_sources.yml`
-- `create_tables.sql`
-- Modelos SQL de dbt.
-
-### Importante
-
-El schema debe existir y el usuario debe contar con permisos suficientes.
-
-La parametrización evita escribir nombres de schemas específicos directamente en el código.
-
----
-
-## 8. Construir los contenedores Docker
-
-Desde la raíz del proyecto ejecutar:
+### Construir los contenedores
 
 ```bash
 docker compose config --quiet
-```
-
-Este comando valida la configuración de Docker Compose.
-
-Si no aparecen errores:
-
-```bash
 docker compose build
 ```
 
-Docker construirá las imágenes necesarias.
-
-### Configuración de Python
-
-Los servicios de Airflow utilizan:
-
-```text
-PYTHONPATH=/opt/airflow
-```
-
-Esto permite importar los módulos del proyecto de manera consistente.
-
-Los archivos de datos utilizan el directorio configurado mediante `DATA_DIR`.
-
----
-
-## 9. Inicializar Airflow
-
-Primero iniciar PostgreSQL:
+### Inicializar Airflow
 
 ```bash
 docker compose up -d postgres
-```
-
-Después inicializar la base de metadatos:
-
-```bash
 docker compose run --rm airflow-init
 ```
 
-Finalmente iniciar los servicios:
+### Iniciar servicios
 
 ```bash
 docker compose up -d airflow-api-server airflow-scheduler airflow-dag-processor dbt
 ```
 
-Verificar el estado:
+### Verificar
 
 ```bash
 docker compose ps
 ```
 
-Los servicios principales deberían aparecer activos.
-
----
-
-## 10. Acceder a Airflow
-
-Abrir en el navegador:
+Acceder a Airflow:
 
 http://localhost:8080
 
-Buscar el DAG:
-
-`clima_argentina`
-
-El DAG contiene tres tareas:
-
-1. `procesar_clima`
-2. `cargar_redshift`
-3. `ejecutar_dbt`
-
-Las tareas se ejecutan secuencialmente.
-
-La segunda tarea depende de que termine correctamente la primera.
-
-La tercera tarea depende de que finalice correctamente la carga a Redshift.
-
 ---
 
-## 11. Configurar Amazon Redshift
+## 5. Configurar Redshift
 
-Antes de ejecutar el pipeline, verificar que:
+El proyecto utiliza una tabla de origen:
 
-- El schema de destino exista.
-- El usuario tenga permisos suficientes.
-- La tabla `clima_raw` esté creada.
-- El contenedor pueda conectarse a Redshift.
+`clima_raw`
 
-El proyecto incluye:
+La definición SQL se encuentra en:
 
 `sql/create_tables.sql`
 
-Este archivo contiene la definición de la tabla de origen.
+El módulo `src/redshift_utils.py` incorpora un CLI para administrar y verificar objetos de Redshift.
 
-La tabla almacena:
-
-- ciudad
-- fecha_hora
-- temperatura
-- humedad
-- precipitacion
-- velocidad_viento
-
-### Crear la tabla inicial
-
-El módulo:
-
-`src/redshift_utils.py`
-
-Incluye la función:
-
-`crear_tablas()`
-
-Esta función:
-
-1. Obtiene el schema desde `REDSHIFT_SCHEMA`.
-2. Valida el nombre del schema.
-3. Lee la plantilla `sql/create_tables.sql`.
-4. Reemplaza el marcador del schema.
-5. Ejecuta la consulta SQL.
-6. Confirma la transacción si la operación termina correctamente.
-7. Realiza rollback si ocurre un error.
-8. Cierra el cursor y la conexión.
-
-Desde un entorno Python con acceso autorizado a Redshift y las variables configuradas, se puede ejecutar:
-
-```bash
-python -m src.redshift_utils crear-tablas
-```
-
-Este comando ejecuta SQL y puede crear objetos en Redshift.
-
-Debe utilizarse únicamente después de verificar el schema de destino y los permisos.
-
-### Comandos disponibles
-
-El módulo `src/redshift_utils.py` incorpora una interfaz de línea de comandos (CLI) para administrar y verificar objetos de Amazon Redshift.
-
-Para consultar las operaciones disponibles:
+### Consultar comandos disponibles
 
 ```bash
 python -m src.redshift_utils --help
 ```
 
-Los comandos implementados son:
-
-| Comando | Función |
-|---|---|
-| `probar-conexion` | Verifica la conexión a Redshift |
-| `verificar-schema` | Comprueba que exista el schema configurado |
-| `crear-tablas` | Crea o verifica las tablas definidas en el archivo SQL |
-| `verificar-tabla` | Consulta la cantidad de registros de `clima_raw` |
-| `validar-carga` | Verifica registros por ciudad y duplicados |
-| `verificar-mart` | Consulta los indicadores de `mart_clima_diario` |
-
-### Ejemplos de uso
-
-Verificar la conexión:
+### Verificar conexión
 
 ```bash
 python -m src.redshift_utils probar-conexion
 ```
 
-Verificar que exista el schema:
-
-```bash
-python -m src.redshift_utils verificar-schema
-```
-
-Crear o verificar la tabla inicial:
+### Crear la tabla inicial
 
 ```bash
 python -m src.redshift_utils crear-tablas
 ```
 
-Consultar la cantidad de registros:
-
-```bash
-python -m src.redshift_utils verificar-tabla
-```
-
-Validar la carga:
+### Verificar registros
 
 ```bash
 python -m src.redshift_utils validar-carga
 ```
 
-Consultar el mart analítico:
+Estos comandos requieren las variables de entorno configuradas y conectividad autorizada.
 
-```bash
-python -m src.redshift_utils verificar-mart
-```
-
-### Seguridad
-
-Salvo `--help`, estos comandos pueden conectarse a Redshift.
-
-El comando `crear-tablas` ejecuta SQL y puede modificar objetos.
-
-Antes de crear objetos, comprobar que se está utilizando el schema autorizado.
-
-No crear tablas en schemas compartidos de otros usuarios.
+**Importante:** `crear-tablas` ejecuta SQL y puede modificar objetos. Debe utilizarse únicamente sobre el schema autorizado.
 
 ---
 
-## 12. Validar la conexión de dbt
+## 6. Ejecutar el pipeline
 
-Ejecutar:
-
-```bash
-docker compose run --rm dbt dbt debug --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
-```
-
-Resultado esperado:
-
-```text
-Connection test: [OK connection ok]
-
-All checks passed!
-```
-
-Esto confirma que dbt puede conectarse a Amazon Redshift.
-
-### Validar la configuración sin conectarse
-
-También se puede ejecutar:
-
-```bash
-docker compose run --rm dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
-```
-
-`dbt parse` comprueba que dbt pueda interpretar el proyecto.
-
-No ejecuta los modelos SQL ni modifica las tablas de Redshift.
-
----
-
-## 13. Verificar el DAG
-
-Ejecutar:
-
-```bash
-docker compose exec airflow-dag-processor airflow dags list-import-errors
-```
-
-Resultado esperado:
-
-```text
-No data found
-```
-
-Después:
-
-```bash
-docker compose exec airflow-dag-processor airflow tasks list clima_argentina
-```
-
-Deberían aparecer:
-
-```text
-procesar_clima
-cargar_redshift
-ejecutar_dbt
-```
-
-Esto confirma que Airflow reconoce el DAG y sus tareas.
-
-No garantiza por sí solo que el pipeline completo funcione correctamente.
-
----
-
-## 14. Ejecutar el pipeline
-
-Ingresar a Airflow.
-
-Abrir:
+Ingresar a Airflow y abrir:
 
 `clima_argentina`
 
-Seleccionar:
+El DAG contiene tres tareas:
 
-Trigger → Ejecución única
+| Tarea | Función |
+|---|---|
+| `procesar_clima` | Extrae, transforma, valida y genera Parquet |
+| `cargar_redshift` | Carga los datos mediante una transacción |
+| `ejecutar_dbt` | Construye modelos y ejecuta tests |
 
-Airflow ejecutará las tres tareas.
+### Ejecución automática
 
-### Importante: fecha de procesamiento
+El DAG está programado diariamente a las 12:00, hora argentina.
 
-El DAG calcula la fecha a procesar utilizando el intervalo de datos asignado por Airflow.
+Procesa la fecha correspondiente al intervalo de datos configurado.
 
-La fecha lógica de una ejecución manual no necesariamente coincide con la fecha meteorológica procesada.
+### Ejecución manual
 
-Antes de ejecutar una carga o reprocesamiento, verificar el intervalo correspondiente.
+El DAG permite seleccionar una fecha desde la interfaz de Airflow.
 
-La selección explícita de una fecha mediante parámetros de ejecución queda como mejora pendiente.
+En **Trigger → Ejecución única**, ingresar el parámetro:
 
-### Tarea 1: procesar_clima
-
-Esta tarea:
-
-1. Determina la fecha a procesar.
-2. Consulta Open-Meteo.
-3. Obtiene los datos de las ciudades configuradas.
-4. Transforma los registros.
-5. Ejecuta las validaciones de calidad.
-6. Genera los archivos Parquet.
-
-Los archivos se almacenan en:
-
-```text
-data/staging/fecha=AAAA-MM-DD/
+```json
+{
+  "fecha": "2026-12-12"
+}
 ```
 
-La ubicación física depende de la configuración de `DATA_DIR`.
+Si no se indica una fecha, se utiliza el cálculo automático.
 
-### Tarea 2: cargar_redshift
+La lógica está centralizada en:
 
-Esta tarea:
+`src/fechas.py`
 
-1. Recibe la fecha procesada.
-2. Lee los archivos Parquet esperados.
-3. Verifica que no falten archivos.
-4. Valida los datos meteorológicos.
-5. Comprueba que las mediciones correspondan a la fecha solicitada.
-6. Elimina los registros existentes de esa fecha.
-7. Inserta los nuevos registros.
-8. Confirma la transacción.
+Esto permite reprocesar fechas históricas sin modificar el código.
 
-Si ocurre un error durante la transacción, se ejecuta rollback.
-
-### Tarea 3: ejecutar_dbt
-
-Esta tarea:
-
-1. Se comunica con el servicio interno de dbt.
-2. Se autentica mediante un token.
-3. Ejecuta `dbt build`.
-4. Actualiza los modelos.
-5. Ejecuta los tests de calidad.
-
-Si alguna tarea falla, las tareas posteriores no deberían ejecutarse.
-
-### Advertencia
-
-La ejecución modifica datos en Redshift.
-
-Antes de realizar un backfill histórico, verificar la fecha calculada por Airflow.
-
-No ejecutar simultáneamente cargas sobre la misma fecha.
+**Advertencia:** una ejecución puede reemplazar registros de la fecha seleccionada en Redshift.
 
 ---
 
-## 15. Transformaciones con dbt
+## 7. Transformaciones con dbt
 
-El proyecto utiliza dos modelos.
+El proyecto implementa dos modelos.
 
-### Modelo staging: stg_clima
+### stg_clima
 
-Archivo:
+Modelo de staging que:
 
-`dbt/clima_dbt/models/staging/stg_clima.sql`
-
-Este modelo:
-
-- Lee `clima_raw`.
-- Prepara los datos horarios.
-- Incorpora la fecha de cada medición.
+- Lee los datos de `clima_raw`.
+- Prepara las mediciones horarias.
 - Expone los datos mediante una vista.
 
-### Modelo analítico: mart_clima_diario
+### mart_clima_diario
 
-Archivo:
-
-`dbt/clima_dbt/models/marts/mart_clima_diario.sql`
-
-Este modelo calcula indicadores diarios por ciudad:
+Modelo analítico que calcula:
 
 - Temperatura promedio.
 - Temperatura máxima.
@@ -810,409 +385,29 @@ Este modelo calcula indicadores diarios por ciudad:
 - Velocidad promedio del viento.
 - Cantidad de mediciones.
 
-Se materializa como una tabla de Redshift.
+El mart se materializa como tabla en Redshift.
+
+### Ejecutar dbt
+
+```bash
+docker compose run --rm dbt dbt build --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+```
+
+La opción `--no-partial-parse` evita reutilizar el estado de parseo parcial que produjo errores durante las pruebas.
 
 ---
 
-## 16. Tests de calidad
-
-El proyecto incorpora validaciones en Python y tests en dbt.
-
-### Validaciones en Python
-
-Las reglas se encuentran en:
-
-`src/validators.py`
-
-Comprueban:
-
-- Existencia de registros.
-- Columnas obligatorias.
-- Fechas válidas.
-- Ausencia de duplicados.
-- Ausencia de valores meteorológicos nulos.
-- Rangos válidos.
-- 24 mediciones por ciudad y fecha.
-- Horas exactas y diferentes.
-- Correspondencia con la fecha solicitada.
-
-Estas reglas se utilizan durante la extracción y la carga.
-
-### Tests de dbt
-
-El proyecto incorpora cuatro tests de dbt.
-
-#### Tests básicos
-
-Se valida que los siguientes campos no sean nulos:
-
-- ciudad
-- fecha
-- cantidad_mediciones
-
-#### Test de negocio
-
-Archivo:
-
-`dbt/clima_dbt/tests/test_calidad_clima.sql`
-
-Este test comprueba:
-
-1. Temperatura mínima menor o igual a la promedio.
-2. Temperatura promedio menor o igual a la máxima.
-3. Humedad entre 0 y 100 %.
-4. Precipitaciones no negativas.
-5. Exactamente 24 mediciones por ciudad y día.
-6. Ausencia de duplicados por ciudad y fecha.
-7. Ausencia de valores nulos en indicadores obligatorios.
-
-El test pasa cuando no encuentra registros incorrectos.
-
-### Ejecutar tests de dbt
-
-```bash
-docker compose run --rm dbt dbt test --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
-```
-
-Resultado esperado para datos válidos:
-
-```text
-PASS=4 WARN=0 ERROR=0
-```
-
----
-
-## 17. Ejecutar dbt manualmente
-
-Para actualizar modelos y ejecutar tests:
-
-```bash
-docker compose run --rm dbt dbt build --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
-```
-
-Resultado esperado:
-
-```text
-Completed successfully
-
-PASS=6 WARN=0 ERROR=0
-```
-
-Esto corresponde a:
-
-- Dos modelos.
-- Cuatro tests.
-
-No ejecutar dbt manualmente mientras el DAG esté realizando transformaciones sobre el mismo schema.
-
----
-
-## 18. Idempotencia
-
-La carga a Redshift utiliza una estrategia de reemplazo por fecha.
-
-Para cada ejecución:
-
-1. Identifica la fecha procesada.
-2. Valida los datos antes de conectarse.
-3. Elimina los registros existentes de esa fecha.
-4. Inserta los registros actualizados.
-5. Confirma los cambios mediante una transacción.
-
-Esto permite reprocesar una fecha sin acumular registros duplicados en ejecuciones secuenciales.
-
-Por ejemplo:
-
-Primera ejecución:
-
-```text
-Fecha: 2026-11-01
-Registros: 120
-```
-
-Segunda ejecución de la misma fecha:
-
-```text
-Fecha: 2026-11-01
-Registros: 120
-```
-
-La cantidad no debería aumentar.
-
-La implementación requiere controles adicionales si se permiten cargas concurrentes sobre la misma fecha.
-
----
-
-## 19. Resultados validados
-
-Durante el desarrollo se realizaron pruebas de:
-
-- Conexión a Redshift.
-- Generación de archivos Parquet.
-- Carga de datos meteorológicos.
-- Reprocesamiento sin duplicados.
-- Creación de modelos dbt.
-- Ejecución de tests de calidad.
-- Integración de Airflow con el servicio dbt.
-- Ejecución del DAG.
-
-Se realizaron pruebas con fechas históricas, incluyendo:
-
-- 01/11/2026.
-- 12/12/2026.
-
-En esas pruebas se obtuvieron 24 mediciones por ciudad y día.
-
-### Validaciones posteriores al refactor
-
-También se verificaron:
-
-- Imports de Python.
-- Configuración de `PYTHONPATH`.
-- Configuración de `DATA_DIR`.
-- Validaciones centralizadas.
-- Tests unitarios con mocks.
-- Rechazo de mediciones nulas.
-- Rechazo de días incompletos.
-- Validación de las 24 horas.
-- Transacciones simuladas de Redshift.
-- Ruff.
-- pytest.
-- `dbt parse`.
-- GitHub Actions.
-
-Las pruebas automatizadas no sustituyen una ejecución integral.
-
-Todavía debe repetirse una ejecución completa del DAG después de los últimos cambios de calidad y dependencias.
-
-Los resultados corresponden al entorno de desarrollo y pueden variar al procesar otras fechas.
-
-### Validación integral e idempotencia - 14/12/2026
-
-Se ejecutó manualmente el DAG `clima_argentina`
-para reprocesar la fecha `2026-12-12`.
-
-Las tres tareas finalizaron correctamente:
-
-- `procesar_clima`: Success.
-- `cargar_redshift`: Success.
-- `ejecutar_dbt`: Success.
-
-La ejecución completa duró 1 minuto y 31 segundos.
-
-Se comprobó la idempotencia ejecutando nuevamente
-el pipeline para la misma fecha.
-
-Resultados en Amazon Redshift:
-
-| Validación | Antes | Después |
-|---|---:|---:|
-| Registros totales | 240 | 240 |
-| Registros por ciudad | 48 | 48 |
-| Duplicados | 0 | 0 |
-
-Para la fecha `2026-12-12` se verificaron
-24 mediciones por cada una de las cinco ciudades.
-
-El reprocesamiento no incrementó la cantidad
-de registros ni generó duplicados.
-
-Además, dbt ejecutó correctamente dos modelos
-y cuatro tests de calidad:
-
-PASS=6 WARN=0 ERROR=0.
-
----
-
-## 20. Solución de problemas
-
-### Docker Compose no inicia
-
-Ejecutar:
-
-```bash
-docker compose config --quiet
-```
-
-Revisar las variables de entorno y la sintaxis YAML.
-
-### Airflow no responde
-
-Ejecutar:
-
-```bash
-docker compose ps
-```
-
-Revisar los logs:
-
-```bash
-docker compose logs airflow-api-server
-```
-
-### Error de importación en Airflow
-
-Verificar:
-
-```bash
-docker compose exec airflow-dag-processor airflow dags list-import-errors
-```
-
-Comprobar que `PYTHONPATH` esté configurado correctamente.
-
-### Error de calidad de datos
-
-Si el pipeline informa:
-
-```text
-Cada ciudad debe tener exactamente 24 mediciones por fecha
-```
-
-Significa que los datos no cumplen la cantidad esperada.
-
-Puede ocurrir cuando Open-Meteo todavía no publicó todas las mediciones históricas.
-
-No completar artificialmente los datos faltantes.
-
-Verificar la fecha y volver a procesar cuando la información esté disponible.
-
-### Error de conexión a Redshift
-
-Verificar:
-
-- Host.
-- Puerto.
-- Base de datos.
-- Usuario.
-- Contraseña.
-- VPN o conectividad.
-- Permisos del schema.
-
-### dbt devuelve HTTP 401
-
-El servicio rechazó la autenticación.
-
-Verificar que `DBT_SERVICE_TOKEN` esté configurado en Airflow y dbt.
-
-### dbt devuelve HTTP 409
-
-Existe una ejecución de dbt en progreso.
-
-Esperar a que termine antes de iniciar otra.
-
-### dbt devuelve HTTP 500
-
-Revisar:
-
-```bash
-docker compose logs dbt
-```
-
-Comprobar los modelos SQL, permisos y tests.
-
-### dbt devuelve HTTP 504
-
-La ejecución superó el tiempo máximo configurado.
-
-Revisar conectividad y tiempos de ejecución.
-
-### dbt parse falla en Windows
-
-En algunas pruebas locales, el parseo parcial produjo errores relacionados con rutas internas de macros.
-
-Se pudo completar la validación utilizando:
-
-```bash
-dbt parse --no-partial-parse
-```
-
-Para la ejecución reproducible del proyecto se recomienda utilizar el contenedor Docker de dbt.
-
-### GitHub Actions falla
-
-Revisar la pestaña Actions del repositorio.
-
-El workflow se encuentra en:
-
-`.github/workflows/tests.yml`
-
-Verificar que las dependencias se instalen desde:
-
-`requirements-dev.txt`
-
----
-
-## 21. Seguridad
-
-El proyecto utiliza variables de entorno para configurar credenciales.
-
-Los siguientes elementos no deben publicarse:
-
-- `.env`
-- Contraseñas.
-- Tokens reales.
-- Archivos Parquet generados.
-- Logs que puedan contener información sensible.
-
-El archivo `.env.example` contiene valores de referencia.
-
-El archivo `profiles.yml` está versionado porque utiliza `env_var()` para obtener las credenciales.
-
-### Servicio dbt
-
-El servicio dbt utiliza autenticación mediante token.
-
-También implementa un bloqueo para evitar solicitudes simultáneas dentro del mismo proceso Flask.
-
-Esta implementación está pensada para desarrollo y demostración.
-
-No representa una configuración de seguridad endurecida para producción.
-
----
-
-## 22. Reproducibilidad
-
-El proyecto utiliza Docker para evitar dependencias directas del sistema operativo.
-
-Esto permite:
-
-- Construir imágenes reproducibles.
-- Mantener Airflow y dbt separados.
-- Reducir conflictos de dependencias.
-- Ejecutar el proyecto en diferentes computadoras.
-- Versionar la configuración en GitHub.
-
-### Dependencias Python
-
-El proyecto utiliza dos archivos.
-
-#### requirements.txt
-
-Contiene las dependencias principales:
-
-```text
-pandas==3.1.2
-numpy==2.5.5
-pyarrow==26.0.1
-requests==2.34.2
-python-dotenv==1.2.4
-redshift_connector==2.1.8
-```
-
-#### requirements-dev.txt
-
-Incluye las dependencias principales y las herramientas de desarrollo:
-
-```text
--r requirements.txt
-
-pytest==9.2.0
-ruff==0.17.7
-dbt-core==1.11.2
-dbt-redshift==1.11.2
-```
-
-Los archivos se guardan en UTF-8.
+## 8. Tests y calidad
+
+El proyecto incorpora pruebas unitarias para:
+
+- Validaciones meteorológicas.
+- Transformación de datos.
+- Extracción con requests mockeado.
+- Carga a Redshift con conexión simulada.
+- Manejo de errores y rollback.
+- Fechas manuales y automáticas.
+- Normalización de nombres de ciudades.
 
 ### Instalar dependencias de desarrollo
 
@@ -1231,219 +426,253 @@ python -m pytest tests/ -v
 ### Ejecutar Ruff
 
 ```bash
-python -m ruff check src tests
+python -m ruff check src tests airflow/dags dbt/dbt_service.py
 ```
 
-### Ejecutar dbt parse
-
-Dentro de Docker:
+### Validar dbt sin conectarse a Redshift
 
 ```bash
 docker compose run --rm dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
 ```
 
-### Integración continua
+### GitHub Actions
 
-El proyecto utiliza GitHub Actions.
-
-El workflow:
+El workflow se encuentra en:
 
 `.github/workflows/tests.yml`
 
-Se ejecuta cuando se realizan:
+Se ejecuta automáticamente ante push y pull requests hacia `dev` y `main`.
 
-- Push a `dev`.
-- Push a `main`.
-- Pull Requests hacia `dev`.
-- Pull Requests hacia `main`.
-
-Las verificaciones incluyen:
+Verifica:
 
 1. Instalación de dependencias.
 2. Ruff.
 3. pytest.
 4. dbt parse.
 
-El workflow utiliza Python 3.12.
-
-La caché de pip contempla:
-
-- `requirements.txt`
-- `requirements-dev.txt`
-
-### Reproducir el proyecto desde cero
-
-Una instalación nueva requiere:
-
-1. Clonar el repositorio.
-2. Configurar `.env`.
-3. Verificar acceso a Redshift.
-4. Confirmar que exista el schema autorizado.
-5. Crear la tabla inicial.
-6. Construir los contenedores.
-7. Inicializar Airflow.
-8. Validar dbt.
-9. Ejecutar las pruebas.
-10. Ejecutar el pipeline.
-
-La instalación completa todavía debe comprobarse en una computadora limpia.
+El workflow utiliza Python 3.12 y dependencias con versiones fijadas.
 
 ---
 
-## 23. Limitaciones y mejoras futuras
+## 9. Automatización con Makefile
 
-El proyecto ya incorpora:
+El proyecto incorpora un Makefile para simplificar tareas habituales.
 
-- Parametrización del schema de Redshift.
-- Configuración centralizada de ciudades.
-- Validaciones compartidas de calidad.
-- Tests unitarios con mocks.
-- Rechazo de datos incompletos.
-- Logging en los módulos de extracción y carga.
-- Dependencias de desarrollo separadas.
-- Versiones de dependencias fijadas.
-- CI mediante GitHub Actions.
-- Configuración de Docker Compose.
-- CLI para las utilidades de Redshift.
+| Comando | Función |
+|---|---|
+| `make help` | Mostrar comandos disponibles |
+| `make test` | Ejecutar pytest |
+| `make lint` | Ejecutar Ruff |
+| `make check` | Ejecutar Ruff y pytest |
+| `make config` | Validar Docker Compose |
+| `make build` | Construir imágenes |
+| `make up` | Iniciar servicios |
+| `make down` | Detener servicios |
+| `make ps` | Consultar servicios |
+| `make logs` | Consultar logs |
+| `make dbt-parse` | Validar proyecto dbt |
 
-### Mejoras pendientes
+Para utilizarlo se necesita GNU Make.
 
-#### Calidad y mantenibilidad
+En Windows también pueden ejecutarse directamente los comandos equivalentes.
 
-- Centralizar la normalización de nombres de archivos.
-- Mejorar los tests de integración automatizados.
-- Completar la documentación de instalación desde cero.
+Se verificó `make help` mediante Docker y se ejecutaron correctamente pytest y Ruff.
 
-#### Docker y dependencias
-
-- Alinear las dependencias de la imagen de Airflow con las versiones verificadas.
-- Revisar las dependencias transitivas.
-- Validar la construcción en un entorno limpio.
-
-#### Redshift
-
-- Evaluar restricciones `NOT NULL`.
-- Evaluar el uso de `SORTKEY`.
-- Optimizar el DELETE mediante rangos de fechas.
-- Evaluar cargas mediante S3 y COPY.
-- Mejorar el rendimiento de las inserciones.
-
-#### dbt
-
-- Evaluar materializaciones incrementales.
-- Ampliar las pruebas de calidad.
-- Mejorar el monitoreo de transformaciones.
-
-#### Airflow
-
-- Permitir seleccionar explícitamente la fecha en ejecuciones manuales.
-- Mejorar el manejo de ejecuciones concurrentes.
-- Incorporar controles adicionales para backfills.
-- Completar el reemplazo de `print` por logging en el DAG.
-
-#### Seguridad y operación
-
-- Mejorar la gestión de secretos.
-- Evaluar un servidor de aplicaciones adecuado para producción en lugar del servidor de desarrollo Flask.
-- Implementar controles adicionales de autenticación y acceso.
-
-#### Validación final
-
-- Ejecutar nuevamente el DAG completo después del refactor.
-- Validar los registros cargados en Redshift.
-- Confirmar los indicadores generados por dbt.
-- Completar una instalación desde cero.
-- Integrar `dev` en `main` mediante Pull Request.
+La ejecución directa de `make check` queda pendiente de validar en un entorno con GNU Make y Python.
 
 ---
 
-## 24. Control de versiones
+## 10. Idempotencia
 
-El proyecto utiliza Git y GitHub.
-
-La rama de desarrollo es:
-
-`dev`
-
-La rama principal es:
-
-`main`
-
-### Guardar cambios
-
-Verificar el estado:
-
-```bash
-git status
-```
-
-Agregar el README:
-
-```bash
-git add README.md
-```
-
-Verificar los cambios preparados:
-
-```bash
-git diff --cached --check
-```
-
-Crear un commit:
-
-```bash
-git commit -m "Actualiza la documentacion del pipeline y el CLI de Redshift"
-```
-
-Publicar:
-
-```bash
-git push origin dev
-```
-
-Antes de publicar cambios, verificar que no se incluyan contraseñas ni tokens.
-
-### Integración a main
-
-Cuando el proyecto esté validado, crear un Pull Request:
+La carga utiliza una estrategia de reemplazo por fecha:
 
 ```text
-dev -> main
+Validar datos
+     |
+     v
+DELETE de la fecha
+     |
+     v
+INSERT de registros
+     |
+     v
+COMMIT
 ```
 
-Revisar los cambios y confirmar que GitHub Actions termine correctamente antes de realizar el merge.
+Si ocurre un error durante la transacción, se ejecuta rollback.
+
+Esto permite reprocesar una fecha sin acumular registros duplicados en ejecuciones secuenciales.
+
+### Prueba realizada
+
+El 14/12/2026 se ejecutó el DAG para reprocesar:
+
+`2026-12-12`
+
+Las tres tareas finalizaron correctamente.
+
+Después se repitió la ejecución para comprobar la idempotencia.
+
+| Validación | Antes | Después |
+|---|---:|---:|
+| Registros totales | 240 | 240 |
+| Registros por ciudad | 48 | 48 |
+| Duplicados | 0 | 0 |
+
+Para el 12/12/2026 se verificaron 24 registros por cada una de las cinco ciudades.
+
+**Resultado:** el reprocesamiento no incrementó la cantidad de registros ni generó duplicados.
 
 ---
 
-## 25. Conclusión
+## 11. Resultados validados
 
-Clima Argentina implementa un pipeline de Data Engineering que integra:
+Durante el desarrollo se comprobó:
 
-- Extracción desde una API externa.
-- Procesamiento mediante Python.
-- Almacenamiento en Parquet.
-- Carga transaccional e idempotente a Redshift.
-- Transformaciones analíticas mediante dbt.
-- Validaciones automáticas de calidad.
+- Extracción desde Open-Meteo.
+- Generación de archivos Parquet.
+- Validación de 24 mediciones por ciudad.
+- Rechazo de datos incompletos y nulos.
+- Carga transaccional en Redshift.
+- Reprocesamiento sin duplicados.
+- Ejecución completa del DAG.
+- Construcción de modelos dbt.
+- Ejecución de tests de calidad.
+- GitHub Actions funcionando.
+
+### Resultado de dbt
+
+En la ejecución integral del 14/12/2026:
+
+```text
+Completed successfully
+
+PASS=6 WARN=0 ERROR=0 SKIP=0
+```
+
+Se ejecutaron:
+
+- 2 modelos.
+- 4 tests de calidad.
+
+La ejecución integral confirmó el funcionamiento conjunto de Airflow, Python, Redshift y dbt en el entorno de desarrollo.
+
+---
+
+## 12. Funcionalidades destacadas
+
+### Modelado y datos
+
+- Arquitectura ELT en capas.
+- Modelo staging.
+- Data mart analítico.
+- Transformaciones mediante dbt.
+- Tests de calidad de datos.
+
+### Ingeniería de software
+
+- Código modular.
+- Configuración centralizada.
 - Tests unitarios con mocks.
-- Orquestación mediante Airflow.
-- Contenedores Docker.
-- Integración continua con GitHub Actions.
-- CLI para operaciones de Redshift.
-- Control de versiones con Git.
+- Logging.
+- Dependencias con versiones fijas.
+- Integración continua.
+- Automatización mediante Makefile.
 
-El proyecto fue validado de punta a punta durante el desarrollo y posteriormente recibió mejoras de calidad, configuración y reproducibilidad.
+### Orquestación
 
-La versión actual requiere una nueva ejecución integral para confirmar el funcionamiento conjunto de todos los cambios recientes.
+- DAG programado.
+- Reintentos automáticos.
+- Reprocesamiento manual de fechas.
+- Control de concurrencia.
+- Ejecución secuencial de extracción, carga y transformación.
 
-El objetivo es demostrar cómo construir una aplicación de datos automatizada, mantenible y preparada para su reproducción en otros entornos.
+Estas funcionalidades se presentan como evidencia para la evaluación de los requisitos y puntos extra del trabajo práctico.
+
+La asignación definitiva de puntos corresponde al equipo docente.
+
+---
+
+## 13. Limitaciones y mejoras futuras
+
+El proyecto está orientado a desarrollo y demostración.
+
+Las mejoras identificadas incluyen:
+
+- Mapeo dinámico de ciudades en Airflow.
+- Optimización de consultas SQL en Redshift.
+- Evaluación de cargas mediante S3 y COPY.
+- Materializaciones incrementales en dbt.
+- Tests de integración adicionales.
+- Alertas automáticas ante fallas.
+- Secret scanning en CI.
+- Mayor cobertura de tests.
+- Mejoras de seguridad para entornos productivos.
+- Validación de instalación en una computadora limpia.
+
+La disponibilidad de datos D-1 se verificó para las cinco ciudades en una fecha histórica, pero todavía no se garantiza que Open-Meteo publique siempre los datos completos antes del horario programado.
+
+---
+
+## 14. Documentación adicional
+
+La documentación detallada se organiza en:
+
+- `docs/instalacion.md`: instalación, configuración y puesta en marcha.
+- `docs/troubleshooting.md`: errores frecuentes y soluciones.
+
+El README resume las funcionalidades principales, las pruebas realizadas y los comandos esenciales.
+
+---
+
+## 15. Seguridad
+
+El proyecto utiliza variables de entorno para configurar credenciales.
+
+No deben publicarse:
+
+- `.env`
+- Contraseñas reales.
+- Tokens.
+- Archivos de datos generados.
+- Logs sensibles.
+
+El archivo `profiles.yml` utiliza `env_var()` y no contiene credenciales escritas directamente.
+
+El servicio dbt utiliza autenticación mediante token.
+
+La implementación está diseñada para desarrollo y demostración, no para producción sin controles adicionales.
+
+---
+
+## 16. Control de versiones
+
+El proyecto utiliza las ramas:
+
+- `dev`: desarrollo.
+- `main`: versión principal.
+
+Los cambios se validan mediante GitHub Actions.
+
+La integración de `dev` a `main` se realizará mediante Pull Request cuando finalice la preparación del trabajo práctico.
+
+---
+
+## 17. Conclusión
+
+Clima Argentina demuestra la implementación de un pipeline de Data Engineering automatizado, modular y reproducible.
+
+Integra extracción de datos desde una API externa, procesamiento con Python, almacenamiento Parquet, carga idempotente en Redshift, transformaciones analíticas con dbt y orquestación mediante Airflow.
+
+El proyecto incorpora controles de calidad, tests automatizados e integración continua.
+
+La ejecución integral y el reprocesamiento de una misma fecha fueron validados exitosamente en el entorno de desarrollo.
 
 ---
 
 ## Autora
 
-Solange Micaela Maida Moreyra
+**Solange Micaela Maida Moreyra**
 
-Trabajo Práctico de Data Engineering Applications.
-
-ITBA.
+Trabajo Práctico de Data Engineering Applications
+Instituto Tecnológico de Buenos Aires (ITBA)
