@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: raw
+
+    database: "{{ env_var('REDSHIFT_DATABASE') }}"
+    schema: "{{ env_var('REDSHIFT_SCHEMA') }}"
+
+    tables:
+      - name: clima_raw

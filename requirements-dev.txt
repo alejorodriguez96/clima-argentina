@@ -1,0 +1,6 @@
+-r requirements.txt
+
+pytest==9.2.0
+ruff==0.17.7
+dbt-core==1.11.2
+dbt-redshift==1.11.2
