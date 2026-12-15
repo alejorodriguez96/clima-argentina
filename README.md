@@ -2,7 +2,7 @@
 
 ### Pipeline de Data Engineering con Apache Airflow, Amazon Redshift y dbt
 
-[![Python Tests](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml/badge.svg?branch=dev)](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml)
+[![CI](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml/badge.svg?branch=dev)](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml)
 
 Proyecto desarrollado para el Trabajo Práctico de **Data Engineering Applications del ITBA**.
 
@@ -502,7 +502,7 @@ no leaks found
 
 Esto no garantiza la ausencia absoluta de secretos, pero incorpora un control preventivo automatizado.
 
-La funcionalidad corresponde al extra **Secret scanning (+1 punto potencial)**.
+Esta funcionalidad incorpora un control automático de seguridad que detecta posibles credenciales expuestas en el repositorio.
 
 ---
 
@@ -530,7 +530,7 @@ Se verificó `make help` mediante Docker y se comprobó el funcionamiento de `ma
 
 En Windows también pueden ejecutarse directamente los comandos equivalentes.
 
-Esta funcionalidad corresponde al extra **Makefile (+1 punto potencial)**.
+El Makefile simplifica la ejecución de pruebas, validaciones y operaciones habituales del proyecto.
 
 ---
 
