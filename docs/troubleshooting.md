@@ -420,3 +420,43 @@ Antes de repetir una ejecución:
 No ejecutar cargas concurrentes sobre la misma fecha.
 
 No eliminar volúmenes Docker ni modificar tablas sin verificar el impacto.
+
+---
+
+## Error de autenticación con PostgreSQL
+
+Si Airflow deja de conectarse a PostgreSQL después de modificar
+`POSTGRES_PASSWORD`, puede existir una diferencia entre la contraseña
+configurada en `.env` y la almacenada en PostgreSQL.
+
+### ¿Por qué ocurre?
+
+PostgreSQL utiliza `POSTGRES_PASSWORD` al inicializar una base de datos nueva.
+
+Si el volumen `postgres_data` ya existe, modificar `.env` no cambia
+automáticamente la contraseña del usuario.
+
+### Cómo verificarlo
+
+Ejecutar:
+
+```bash
+docker compose exec airflow-scheduler airflow db check
+```
+
+Resultado esperado:
+
+```text
+Connection successful.
+```
+
+### Cómo resolverlo
+
+1. Verificar que PostgreSQL esté activo.
+2. Comprobar que `POSTGRES_PASSWORD` esté configurada en `.env`.
+3. Si el volumen ya existía, utilizar la contraseña anterior o realizar una rotación controlada dentro de PostgreSQL.
+4. Volver a verificar la conexión.
+
+**Importante:** no ejecutar `docker compose down -v` para solucionar
+un error de autenticación, porque puede eliminar el historial
+y los metadatos de Airflow.
