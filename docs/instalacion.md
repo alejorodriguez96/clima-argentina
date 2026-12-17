@@ -24,12 +24,12 @@ Airflow y dbt se ejecutan mediante Docker, por lo que no es necesario instalarlo
 Desde una terminal:
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
+git clone https://github.com/smoreyra/clima-argentina.git
 cd clima-argentina
 git checkout dev
 ```
 
-Reemplazar `<URL_DEL_REPOSITORIO>` por la dirección real del repositorio de GitHub.
+La rama `dev` contiene los cambios de desarrollo. Después de la integración final mediante Pull Request, la versión de entrega estará disponible en `main`.
 
 ---
 
@@ -76,11 +76,7 @@ Todos los valores deben reemplazarse por los correspondientes al entorno.
 
 ### 3.1. Contraseña de PostgreSQL
 
-La variable:
-
-`POSTGRES_PASSWORD`
-
-Define la contraseña utilizada por Airflow para conectarse a PostgreSQL.
+La variable `POSTGRES_PASSWORD` define la contraseña utilizada por Airflow para conectarse a PostgreSQL.
 
 En `docker-compose.yml`, esta variable se utiliza tanto en el servicio PostgreSQL como en la cadena de conexión de Airflow.
 
@@ -156,71 +152,81 @@ El archivo `.env`:
 
 El archivo `.env.example` debe contener únicamente valores ficticios.
 
+### 3.5. Prioridad de variables de entorno
+
+Docker Compose puede utilizar variables definidas en la sesión de PowerShell antes que los valores del archivo `.env`.
+
+Si existe una variable `REDSHIFT_PASSWORD` en Windows con un valor diferente al de `.env`, puede producirse un error de autenticación.
+
+Para eliminar esa variable solamente de la sesión actual:
+
+```powershell
+Remove-Item Env:REDSHIFT_PASSWORD -ErrorAction SilentlyContinue
+```
+
+Después se puede volver a ejecutar Docker Compose.
+
+No es necesario modificar las credenciales almacenadas en `.env`.
+
 ---
 
-## 4. Construir las imágenes Docker
+## 4. Iniciar el entorno con Docker Compose
 
-Desde la raíz del proyecto, validar la configuración:
+Una vez configurado `.env`, ejecutar desde la raíz del proyecto:
 
-```bash
-docker compose config --quiet
+```powershell
+docker compose up -d --build
 ```
 
-Si no aparecen errores, construir las imágenes:
+Este comando:
 
-```bash
-docker compose build
-```
+1. Construye las imágenes necesarias.
+2. Inicia PostgreSQL.
+3. Espera a que PostgreSQL esté saludable.
+4. Ejecuta `airflow-init`.
+5. Ejecuta `redshift-init`.
+6. Inicia los servicios principales de Airflow.
+7. Inicia dbt.
 
-Docker construirá las imágenes necesarias para ejecutar el pipeline.
+No es necesario ejecutar manualmente:
+
+- `docker compose up -d postgres`
+- `docker compose run --rm airflow-init`
+- `python -m src.redshift_utils crear-tablas`
+
+La inicialización queda integrada en Docker Compose.
 
 ---
 
-## 5. Inicializar Airflow
-
-### 5.1. Iniciar PostgreSQL
+## 5. Verificar los servicios
 
 Ejecutar:
 
-```bash
-docker compose up -d postgres
+```powershell
+docker compose ps -a
 ```
 
-PostgreSQL almacena los metadatos de Airflow en un volumen persistente.
+### Estados esperados
 
-### 5.2. Inicializar la base de metadatos
+| Servicio | Estado esperado |
+|---|---|
+| postgres | Up (healthy) |
+| airflow-init | Exited (0) |
+| redshift-init | Exited (0) |
+| airflow-api-server | Up |
+| airflow-scheduler | Up |
+| airflow-dag-processor | Up |
+| dbt | Up |
 
-Ejecutar:
+Los servicios de inicialización deben finalizar correctamente.
 
-```bash
-docker compose run --rm airflow-init
-```
+No necesitan permanecer ejecutándose.
 
-Este comando prepara la base de metadatos utilizada por Airflow.
-
-### 5.3. Iniciar los servicios
-
-Ejecutar:
-
-```bash
-docker compose up -d airflow-api-server airflow-scheduler airflow-dag-processor dbt
-```
-
-### 5.4. Verificar los contenedores
+### Verificar la conexión con PostgreSQL
 
 Ejecutar:
 
-```bash
-docker compose ps
-```
-
-Los servicios principales deberían aparecer activos.
-
-### 5.5. Verificar la conexión con PostgreSQL
-
-Ejecutar:
-
-```bash
+```powershell
 docker compose exec airflow-scheduler airflow db check
 ```
 
@@ -232,17 +238,17 @@ Connection successful.
 
 Esto confirma que Airflow puede conectarse a su base de metadatos.
 
-Si aparece un error de autenticación, revisar la sección 3.2 de esta guía y `docs/troubleshooting.md`.
+Si aparece un error de autenticación, revisar la sección 3.2 y `docs/troubleshooting.md`.
 
 ---
 
-## 6. Configurar Amazon Redshift
+## 6. Inicialización de Amazon Redshift
 
 Antes de ejecutar el pipeline, verificar que:
 
-- El schema configurado exista.
+- El esquema configurado exista.
 - El usuario tenga permisos suficientes.
-- El clúster sea accesible desde el entorno.
+- El clúster sea accesible.
 - Las credenciales sean correctas.
 
 El proyecto incluye:
@@ -251,29 +257,41 @@ El proyecto incluye:
 
 Este archivo contiene la definición de la tabla inicial `clima_raw`.
 
-### Crear o verificar la tabla
+### Creación automática
 
-Desde un entorno Python configurado y con acceso autorizado a Redshift:
+Durante el arranque, Docker Compose ejecuta el servicio `redshift-init`.
 
-```bash
+Este servicio utiliza:
+
+```powershell
 python -m src.redshift_utils crear-tablas
 ```
 
-**Advertencia:** este comando ejecuta SQL y puede modificar objetos en Redshift.
+La función ejecuta una sentencia SQL:
 
-Utilizarlo únicamente sobre el schema autorizado.
+```sql
+CREATE TABLE IF NOT EXISTS
+```
+
+Esto permite crear la tabla cuando no existe y evitar recrearla cuando ya está creada.
+
+El esquema debe existir previamente.
 
 ### Verificar la conexión
 
-```bash
+Desde un entorno Python configurado:
+
+```powershell
 python -m src.redshift_utils probar-conexion
 ```
 
 ### Verificar los datos
 
-```bash
+```powershell
 python -m src.redshift_utils validar-carga
 ```
+
+Estos comandos son opcionales y están destinados a tareas de diagnóstico.
 
 ---
 
@@ -283,29 +301,36 @@ python -m src.redshift_utils validar-carga
 
 Ejecutar:
 
-```bash
-docker compose run --rm dbt dbt debug --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+```powershell
+docker compose exec dbt dbt debug --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
 ```
 
 Resultado esperado:
 
 ```text
 Connection test: [OK connection ok]
-
 All checks passed!
 ```
 
-### Validar el proyecto sin ejecutar modelos
+### Validar el proyecto
 
 Ejecutar:
 
-```bash
-docker compose run --rm dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+```powershell
+docker compose exec dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
 ```
 
 Este comando comprueba que dbt pueda interpretar el proyecto.
 
-No ejecuta transformaciones SQL ni modifica Redshift.
+No ejecuta las transformaciones SQL ni modifica los datos de Redshift.
+
+### Ejecutar los tests de dbt
+
+```powershell
+docker compose exec dbt dbt test --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+```
+
+El proyecto incluye cuatro tests de calidad.
 
 ---
 
@@ -315,8 +340,8 @@ No ejecuta transformaciones SQL ni modifica Redshift.
 
 Ejecutar:
 
-```bash
-docker compose exec airflow-dag-processor airflow dags list-import-errors
+```powershell
+docker compose exec airflow-scheduler airflow dags list-import-errors
 ```
 
 Resultado esperado:
@@ -325,21 +350,29 @@ Resultado esperado:
 No data found
 ```
 
-### Consultar las tareas del DAG
+### Consultar los DAGs
 
 Ejecutar:
 
-```bash
-docker compose exec airflow-dag-processor airflow tasks list clima_argentina
+```powershell
+docker compose exec airflow-scheduler airflow dags list
+```
+
+Debe aparecer:
+
+`clima_argentina`
+
+### Consultar las tareas
+
+```powershell
+docker compose exec airflow-scheduler airflow tasks list clima_argentina
 ```
 
 Deberían aparecer:
 
-```text
-procesar_clima
-cargar_redshift
-ejecutar_dbt
-```
+- `procesar_clima`
+- `cargar_redshift`
+- `ejecutar_dbt`
 
 ---
 
@@ -355,8 +388,8 @@ Seleccionar el DAG:
 
 El DAG ejecuta tres tareas:
 
-1. Extrae y valida los datos meteorológicos.
-2. Genera archivos Parquet y carga los datos en Redshift.
+1. Extrae, transforma y valida los datos meteorológicos.
+2. Genera Parquet y carga los datos en Redshift.
 3. Ejecuta los modelos y tests de dbt.
 
 ### Ejecución automática
@@ -367,7 +400,7 @@ La fecha de procesamiento depende del intervalo de Airflow y de la variable:
 
 `CLIMA_DIAS_RETRASO`
 
-El valor predeterminado es `1`, correspondiente a D-1.
+El valor predeterminado es 1, correspondiente a D-1.
 
 ### Ejecución manual
 
@@ -377,13 +410,21 @@ Ejemplo:
 
 ```json
 {
-  "fecha": "2026-12-12"
+  "fecha": "2026-12-15"
 }
 ```
 
 La fecha manual tiene prioridad sobre el retraso configurado.
 
 **Importante:** reprocesar una fecha reemplaza los registros existentes de esa fecha en Redshift.
+
+### Verificar la ejecución
+
+Las tres tareas deben finalizar correctamente:
+
+- `procesar_clima`.
+- `cargar_redshift`.
+- `ejecutar_dbt`.
 
 ---
 
@@ -393,19 +434,19 @@ Se recomienda utilizar Python 3.12.
 
 ### Instalar dependencias de desarrollo
 
-```bash
+```powershell
 python -m pip install -r requirements-dev.txt
 ```
 
 ### Ejecutar pytest
 
-```bash
+```powershell
 python -m pytest tests/ -v
 ```
 
 ### Ejecutar Ruff
 
-```bash
+```powershell
 python -m ruff check src tests airflow/dags dbt/dbt_service.py
 ```
 
@@ -413,7 +454,7 @@ python -m ruff check src tests airflow/dags dbt/dbt_service.py
 
 Si GNU Make está disponible:
 
-```bash
+```powershell
 make check
 ```
 
@@ -425,18 +466,39 @@ Este comando ejecuta Ruff y pytest.
 
 Para detener los servicios:
 
-```bash
+```powershell
 docker compose down
 ```
 
-Este comando elimina los contenedores, pero conserva los volúmenes persistentes.
+Este comando elimina los contenedores y la red, pero conserva los volúmenes persistentes.
 
 **No ejecutar:**
 
-```bash
+```powershell
 docker compose down -v
 ```
 
 Salvo que se quiera eliminar también el almacenamiento persistente.
 
 Eliminar el volumen de PostgreSQL puede provocar la pérdida del historial de ejecuciones y otros metadatos de Airflow.
+
+---
+
+## 12. Consideraciones sobre reproducibilidad
+
+La inicialización automática fue verificada durante el desarrollo.
+
+Se comprobó que:
+
+- PostgreSQL inicia correctamente.
+- `airflow-init` termina con código 0.
+- `redshift-init` termina con código 0.
+- Airflow reconoce el DAG.
+- No existen errores de importación.
+- El pipeline completo finaliza exitosamente.
+
+La prueba se realizó utilizando un volumen PostgreSQL existente.
+
+Todavía queda pendiente validar una instalación completamente limpia en otro entorno.
+
+El proyecto requiere credenciales y conectividad autorizada a Amazon Redshift.

@@ -27,6 +27,7 @@ Apache Airflow orquesta las ejecuciones y Docker Compose permite reproducir el e
 - Integración continua con GitHub Actions.
 - Automatización de comandos mediante Makefile.
 - Dependencias con versiones fijas.
+- Inicialización automática de Airflow y de la tabla raw de Redshift mediante Docker Compose.
 
 ---
 
@@ -62,7 +63,7 @@ Tests de calidad
 
 **Apache Airflow** administra la ejecución, las dependencias entre tareas, los reintentos y los logs.
 
-**Docker Compose** permite ejecutar Airflow, PostgreSQL y el servicio dbt en contenedores.
+**Docker Compose** permite ejecutar Airflow, PostgreSQL y el servicio dbt en contenedores. **Amazon Redshift es externo a Docker Compose**.
 
 ### Tecnologías
 
@@ -134,6 +135,10 @@ El módulo `src/validators.py` comprueba:
 Si alguna validación falla, el pipeline interrumpe el procesamiento para evitar cargar información incorrecta.
 
 La validación horaria está diseñada para la zona `America/Argentina/Buenos_Aires`.
+
+### Validación previa al almacenamiento
+
+`src/extract.py` primero extrae, transforma y valida todas las ciudades; solo después comienza a guardar los archivos Parquet. Así, una falla de API o validación evita iniciar escrituras nuevas. **Esto no garantiza publicación atómica si falla la escritura en disco.**
 
 ---
 
@@ -226,6 +231,8 @@ cd clima-argentina
 git checkout dev
 ```
 
+> Durante el desarrollo se utiliza `dev`. Después del PR final a `main`, se actualizará esta instrucción para la rama de entrega.
+
 ### Configurar variables de entorno
 
 Crear `.env` a partir de `.env.example`.
@@ -236,31 +243,33 @@ En PowerShell:
 Copy-Item .env.example .env
 ```
 
-Completar las credenciales y los tokens correspondientes al entorno.
-
-El archivo `.env` está excluido de Git.
+Completar las credenciales y los tokens correspondientes al entorno. El archivo `.env` está excluido de Git.
 
 El proyecto incluye `dbt/clima_dbt/profiles.yml`, que utiliza `env_var()` para obtener las credenciales.
 
+**Nota:** las variables de entorno ya definidas en PowerShell pueden tener prioridad sobre `.env` al ejecutar Docker Compose. Si hay un error de autenticación, comprobar posibles valores en conflicto sin mostrar contraseñas.
+
 ### Construir e iniciar Docker
 
-```bash
-docker compose config --quiet
-docker compose build
-docker compose up -d postgres
-docker compose run --rm airflow-init
-docker compose up -d airflow-api-server airflow-scheduler airflow-dag-processor dbt
+Una vez configurado `.env`, ejecutar desde la raíz del proyecto:
+
+```powershell
+docker compose up -d --build
 ```
+
+Docker Compose inicia PostgreSQL, espera su estado saludable, ejecuta `airflow-init` y `redshift-init`, y levanta Airflow y dbt. No hace falta ejecutar manualmente los comandos de inicialización.
+
+`redshift-init` crea o verifica `clima_raw` mediante `CREATE TABLE IF NOT EXISTS`; **el esquema de Redshift debe existir previamente y el usuario debe tener permisos**.
 
 Verificar los servicios:
 
-```bash
-docker compose ps
+```powershell
+docker compose ps -a
 ```
 
-Acceder a Airflow:
+`airflow-init` y `redshift-init` deben mostrar `Exited (0)`; PostgreSQL debe estar saludable y los servicios principales activos.
 
-http://localhost:8080
+Acceder a Airflow: http://localhost:8080
 
 La instalación detallada se encuentra en [docs/instalacion.md](docs/instalacion.md).
 
@@ -268,13 +277,13 @@ La instalación detallada se encuentra en [docs/instalacion.md](docs/instalacion
 
 ## 5. Configurar Redshift
 
-El proyecto utiliza la tabla `clima_raw`.
+El proyecto utiliza la tabla `clima_raw`. Su definición se encuentra en `sql/create_tables.sql`.
 
-Su definición se encuentra en `sql/create_tables.sql`.
+**La tabla se crea o verifica automáticamente** durante `docker compose up` mediante el servicio `redshift-init`, que llama a `src.redshift_utils.crear_tablas()`. No es necesario ejecutar la creación manualmente durante un arranque normal.
 
-El módulo `src/redshift_utils.py` incluye un CLI para administrar y consultar Redshift.
+El esquema configurado en `REDSHIFT_SCHEMA` debe existir previamente; Redshift es un servicio externo y requiere conectividad y credenciales autorizadas.
 
-### Comandos principales
+### Comandos principales (diagnóstico o mantenimiento)
 
 ```bash
 python -m src.redshift_utils --help
@@ -286,7 +295,7 @@ Verificar conexión:
 python -m src.redshift_utils probar-conexion
 ```
 
-Crear o verificar la tabla inicial:
+Crear o verificar la tabla manualmente, solo si se necesita:
 
 ```bash
 python -m src.redshift_utils crear-tablas
@@ -298,17 +307,13 @@ Validar registros y duplicados:
 python -m src.redshift_utils validar-carga
 ```
 
-**Importante:** `crear-tablas` ejecuta SQL y puede modificar objetos. Debe utilizarse únicamente sobre el schema autorizado.
+**Importante:** `crear-tablas` ejecuta SQL y puede modificar objetos. Debe utilizarse únicamente sobre el esquema autorizado. Los comandos Python locales requieren las dependencias y variables de entorno configuradas.
 
 ---
 
 ## 6. Orquestación con Airflow
 
-El DAG principal es:
-
-`clima_argentina`
-
-Contiene tres tareas:
+El DAG principal es `clima_argentina` y contiene tres tareas:
 
 | Tarea | Función |
 |---|---|
@@ -318,9 +323,7 @@ Contiene tres tareas:
 
 ### Ejecución automática
 
-El DAG está programado diariamente a las 12:00, hora argentina.
-
-La fecha se calcula a partir del intervalo de datos de Airflow y del retraso configurado.
+El DAG está programado diariamente a las 12:00, hora argentina. La fecha se calcula a partir del intervalo de datos de Airflow y del retraso configurado.
 
 ### Reprocesamiento manual
 
@@ -332,17 +335,11 @@ Desde **Trigger → Ejecución única** se puede indicar:
 }
 ```
 
-La fecha manual tiene prioridad sobre el cálculo automático.
-
-Esto permite reprocesar fechas históricas sin modificar el código.
+La fecha manual tiene prioridad sobre el cálculo automático. Esto permite reprocesar fechas históricas sin modificar el código.
 
 ### Configuración dinámica con Airflow Variables
 
-El pipeline utiliza:
-
-`CLIMA_DIAS_RETRASO`
-
-Esta variable permite configurar cuántos días anteriores procesa automáticamente.
+El pipeline utiliza `CLIMA_DIAS_RETRASO`, que configura cuántos días anteriores procesa automáticamente.
 
 | Valor | Comportamiento |
 |---|---|
@@ -350,13 +347,7 @@ Esta variable permite configurar cuántos días anteriores procesa automáticame
 | `2` | Procesa D-2 |
 | `3` | Procesa D-3 |
 
-El valor predeterminado es `1`.
-
-La configuración puede modificarse desde **Airflow → Admin → Variables**, sin cambiar el código.
-
-La lógica se encuentra en `src/fechas.py`.
-
-Se aceptan retrasos enteros entre 1 y 30 días.
+El valor predeterminado es `1`. La configuración puede modificarse desde **Airflow → Admin → Variables**, sin cambiar el código. La lógica se encuentra en `src/fechas.py`. Se aceptan retrasos enteros entre 1 y 30 días.
 
 ### Validación de Airflow Variables
 
@@ -369,19 +360,7 @@ CLIMA_DIAS_RETRASO: 1
 Fecha calculada: 2026-12-13
 ```
 
-La tarea terminó correctamente.
-
-También se realizaron tests unitarios para:
-
-- D-1.
-- D-2.
-- Fechas manuales.
-- Prioridad de la fecha manual.
-- Fechas y valores inválidos.
-
-La prueba de diagnóstico no modificó Redshift.
-
-Esta funcionalidad permite configurar dinámicamente el retraso de procesamiento desde Airflow, sin modificar el código del pipeline.
+La tarea terminó correctamente. También se realizaron tests unitarios para D-1, D-2, fechas manuales, prioridad de la fecha manual y valores inválidos. La prueba de diagnóstico no modificó Redshift.
 
 ---
 
@@ -391,29 +370,16 @@ El proyecto implementa dos modelos.
 
 ### stg_clima
 
-Modelo de staging que:
-
-- Lee `clima_raw`.
-- Prepara las mediciones horarias.
-- Expone los datos mediante una vista.
+Modelo de staging que lee `clima_raw`, prepara las mediciones horarias y expone los datos mediante una vista.
 
 ### mart_clima_diario
 
-Modelo analítico que calcula:
-
-- Temperatura promedio.
-- Temperatura máxima y mínima.
-- Humedad promedio.
-- Precipitación total.
-- Velocidad promedio del viento.
-- Cantidad de mediciones.
-
-Se materializa como una tabla en Redshift.
+Modelo analítico que calcula temperatura promedio, máxima y mínima, humedad promedio, precipitación total, velocidad promedio del viento y cantidad de mediciones. Se materializa como tabla en Redshift.
 
 ### Ejecutar dbt
 
 ```bash
-docker compose run --rm dbt dbt build --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+docker compose exec dbt dbt build --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
 ```
 
 La opción `--no-partial-parse` evita reutilizar el estado de parseo parcial que produjo errores durante las pruebas.
@@ -432,6 +398,7 @@ El proyecto incluye tests unitarios para:
 - Fechas manuales y automáticas.
 - Retraso configurable.
 - Normalización de nombres de ciudades.
+- Falla de extracción antes de guardar nuevos Parquet.
 
 ### Instalar dependencias
 
@@ -456,44 +423,18 @@ python -m ruff check src tests airflow/dags dbt/dbt_service.py
 ### Validar dbt
 
 ```bash
-docker compose run --rm dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+docker compose exec dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
 ```
 
 ### Integración continua
 
-El workflow `.github/workflows/tests.yml` se ejecuta ante push y pull requests hacia `dev` y `main`.
-
-Incluye:
-
-1. Instalación de dependencias.
-2. Ruff.
-3. pytest.
-4. dbt parse.
-5. Gitleaks.
-
-Las dependencias están definidas en:
-
-- `requirements.txt`
-- `requirements-dev.txt`
-
-El workflow utiliza Python 3.12 y caché de pip.
+El workflow `.github/workflows/tests.yml` se ejecuta ante push y pull requests hacia `dev` y `main`. Incluye instalación de dependencias, Ruff, pytest, dbt parse y Gitleaks. Utiliza Python 3.12 y caché de pip.
 
 ### Detección de secretos con Gitleaks
 
-GitHub Actions ejecuta Gitleaks para detectar posibles credenciales expuestas.
+GitHub Actions ejecuta Gitleaks `v8.24.3` mediante Docker. El análisis examina el historial Git disponible, detecta posibles contraseñas, tokens y claves, oculta los valores mediante `--redact` y hace fallar el workflow si encuentra posibles secretos.
 
-Se utiliza Gitleaks `v8.24.3` mediante Docker.
-
-El análisis:
-
-- Examina el historial Git disponible.
-- Detecta posibles contraseñas, tokens y claves.
-- Oculta los valores detectados mediante `--redact`.
-- Hace fallar el workflow si encuentra posibles secretos.
-
-La verificación se ejecutó correctamente en GitHub Actions.
-
-También se realizó un análisis local que terminó con:
+La verificación se ejecutó correctamente en GitHub Actions. También se realizó un análisis local que terminó con:
 
 ```text
 22 commits scanned
@@ -501,8 +442,6 @@ no leaks found
 ```
 
 Esto no garantiza la ausencia absoluta de secretos, pero incorpora un control preventivo automatizado.
-
-Esta funcionalidad incorpora un control automático de seguridad que detecta posibles credenciales expuestas en el repositorio.
 
 ---
 
@@ -524,13 +463,7 @@ El proyecto incluye un Makefile para simplificar las tareas habituales.
 | `make logs` | Consultar logs |
 | `make dbt-parse` | Validar dbt |
 
-Para utilizarlo se necesita GNU Make.
-
-Se verificó `make help` mediante Docker y se comprobó el funcionamiento de `make check`.
-
-En Windows también pueden ejecutarse directamente los comandos equivalentes.
-
-El Makefile simplifica la ejecución de pruebas, validaciones y operaciones habituales del proyecto.
+Para utilizarlo se necesita GNU Make. Se verificó `make help` mediante Docker y el funcionamiento de `make check`. En Windows también pueden ejecutarse directamente los comandos equivalentes.
 
 ---
 
@@ -555,17 +488,7 @@ Si ocurre un error durante la transacción, se ejecuta rollback.
 
 ### Prueba de idempotencia
 
-El 14/12/2026 se ejecutó el DAG para procesar:
-
-`2026-12-12`
-
-Las tres tareas finalizaron correctamente:
-
-- `procesar_clima`: Success.
-- `cargar_redshift`: Success.
-- `ejecutar_dbt`: Success.
-
-Después se repitió la ejecución para la misma fecha.
+El 14/12/2026 se ejecutó el DAG para procesar `2026-12-12`. Las tres tareas (`procesar_clima`, `cargar_redshift` y `ejecutar_dbt`) finalizaron correctamente. Después se repitió la ejecución para la misma fecha.
 
 ### Resultados en Redshift
 
@@ -575,34 +498,70 @@ Después se repitió la ejecución para la misma fecha.
 | Registros por ciudad | 48 | 48 |
 | Duplicados | 0 | 0 |
 
-Para el 12/12/2026 se verificaron 24 registros por cada una de las cinco ciudades.
+Para el 12/12/2026 se verificaron 24 registros por cada una de las cinco ciudades. **Resultado:** el reprocesamiento no incrementó la cantidad de registros ni generó duplicados.
 
-**Resultado:** el reprocesamiento no incrementó la cantidad de registros ni generó duplicados.
+### Verificación adicional: 15/12/2026
+
+Se comprobó que la fecha `2026-12-15` tenía 120 registros y cero duplicados por ciudad y fecha/hora. Se reprocesó la misma fecha y se confirmó nuevamente el resultado esperado: **120 registros y cero duplicados**.
 
 ### Resultado de dbt
 
-En la ejecución integral:
+En una ejecución integral:
 
 ```text
 Completed successfully
-
 PASS=6 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=6
 ```
 
-Se ejecutaron correctamente:
+Se ejecutaron correctamente 2 modelos y 4 tests de calidad. Estas pruebas validaron el funcionamiento conjunto de Airflow, Python, Redshift y dbt en desarrollo.
 
-- 2 modelos.
-- 4 tests de calidad.
+### Ejecución integral posterior a la inicialización automática
 
-Estas pruebas validaron el funcionamiento conjunto de Airflow, Python, Redshift y dbt en el entorno de desarrollo.
+El 17/12/2026 se ejecutó manualmente `clima_argentina` después de actualizar las dependencias de Docker Compose. Las tareas `procesar_clima`, `cargar_redshift` y `ejecutar_dbt` terminaron con estado **Exitoso**.
+
+---
+
+## Puntos extra: Modelado y datos
+
+### ELT en capas (+3 puntos potenciales)
+
+El proyecto separa los datos crudos de sus transformaciones analíticas:
+
+- `clima_raw`: mediciones meteorológicas horarias cargadas en Amazon Redshift.
+- `stg_clima`: vista de staging que expone las mediciones y deriva la columna `fecha`.
+- `mart_clima_diario`: tabla de indicadores agregados por ciudad y fecha.
+
+Las transformaciones SQL se ejecutan dentro de Redshift mediante dbt.
+
+**Evidencia de implementación:**
+- `sql/create_tables.sql`
+- `dbt/clima_dbt/models/staging/stg_clima.sql`
+- `dbt/clima_dbt/models/marts/mart_clima_diario.sql`
+
+### Data mart (+2 puntos potenciales)
+
+`mart_clima_diario` es una tabla de consumo analítico cuya **granularidad es una fila por ciudad y fecha**. Calcula temperatura promedio, mínima y máxima, humedad promedio, precipitación total, velocidad promedio del viento y cantidad de mediciones.
+
+Está materializada como tabla en Redshift y cuenta con tests de calidad.
+
+**Evidencia de implementación:**
+- `dbt/clima_dbt/models/marts/mart_clima_diario.sql`
+- `dbt/clima_dbt/tests/test_calidad_clima.sql`
+- YAML de documentación y tests del mart en `dbt/clima_dbt/models/`.
+
+| Extra de Modelado y datos | Puntos potenciales |
+|---|---:|
+| ELT en capas | 3 |
+| Data mart | 2 |
+| **Total del bloque** | **5** |
+
+Estos son puntos **solicitados, no otorgados**. Su reconocimiento depende de la evaluación docente. Las evidencias incluyen la ejecución exitosa de dbt y sus tests.
 
 ---
 
 ## 11. Limitaciones y mejoras futuras
 
-El proyecto está orientado a desarrollo y demostración.
-
-Las principales mejoras futuras son:
+El proyecto está orientado a desarrollo y demostración. Las principales mejoras futuras son:
 
 - Mapeo dinámico de ciudades en Airflow.
 - Optimización de consultas SQL en Redshift.
@@ -612,11 +571,12 @@ Las principales mejoras futuras son:
 - Alertas automáticas ante fallas.
 - Mayor cobertura de tests.
 - Mejoras de seguridad para producción.
+- Publicación atómica de archivos Parquet.
 - Validación de instalación en una computadora limpia.
 
-La disponibilidad de datos D-1 se verificó para las cinco ciudades el 14/12/2026, pero no se garantiza que Open-Meteo publique siempre los datos completos antes del horario programado.
+La disponibilidad de datos D-1 se verificó para las cinco ciudades el 14/12/2026, pero no se garantiza que Open-Meteo publique siempre los datos completos antes del horario programado. El retraso configurable mediante Airflow Variables permite adaptar la fecha automática sin modificar el código.
 
-El retraso configurable mediante Airflow Variables permite adaptar la fecha automática sin modificar el código.
+**Alcance de la prueba de Docker:** la inicialización automática y la ejecución del DAG funcionaron en el entorno existente; no se ha probado aún una instalación completamente limpia sin volúmenes previos.
 
 ---
 
@@ -633,28 +593,19 @@ Estas guías incluyen configuración, puesta en marcha, errores frecuentes y sol
 
 ## 13. Seguridad y control de versiones
 
-El proyecto utiliza variables de entorno para configurar credenciales.
+El proyecto utiliza variables de entorno para configurar credenciales. No deben publicarse `.env`, contraseñas reales, tokens de autenticación, archivos Parquet generados ni logs sensibles.
 
-No deben publicarse:
+El archivo `profiles.yml` utiliza `env_var()` y no contiene credenciales escritas directamente. Gitleaks se ejecuta automáticamente en CI para detectar posibles secretos.
 
-- `.env`
-- Contraseñas reales.
-- Tokens de autenticación.
-- Archivos Parquet generados.
-- Logs sensibles.
-
-El archivo `profiles.yml` utiliza `env_var()` y no contiene credenciales escritas directamente.
-
-Gitleaks se ejecuta automáticamente en CI para detectar posibles secretos.
-
-El proyecto utiliza dos ramas:
-
-- `dev`: desarrollo.
-- `main`: versión principal.
-
-La integración de `dev` a `main` se realizará mediante Pull Request cuando finalice la preparación del TP.
+El proyecto utiliza dos ramas: `dev` (desarrollo) y `main` (versión principal). La integración de `dev` a `main` se realizará mediante Pull Request cuando finalice la preparación del TP.
 
 La implementación está diseñada para desarrollo y demostración, no para producción sin controles adicionales.
+
+---
+
+## 14. Video de defensa
+
+**Pendiente:** incorporar el enlace al video de defensa de 10–12 minutos antes de la entrega.
 
 ---
 
@@ -662,5 +613,5 @@ La implementación está diseñada para desarrollo y demostración, no para prod
 
 **Solange Micaela Maida Moreyra**
 
-Trabajo Práctico de Data Engineering Applications
+Trabajo Práctico de Data Engineering Applications  
 Instituto Tecnológico de Buenos Aires (ITBA)

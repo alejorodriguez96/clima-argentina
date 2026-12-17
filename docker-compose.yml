@@ -100,6 +100,12 @@ services:
 
     command: airflow api-server
 
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -113,6 +119,16 @@ services:
 
     command: airflow scheduler
 
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      airflow-init:
+        condition: service_completed_successfully
+
+      redshift-init:
+        condition: service_completed_successfully
+
 
   # ==========================================
   # AIRFLOW - DAG PROCESSOR
@@ -122,6 +138,12 @@ services:
     <<: *airflow-common
 
     command: airflow dag-processor
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
 
 
   # ==========================================
@@ -156,6 +178,33 @@ services:
       - "5000"
 
     restart: unless-stopped
+
+  redshift-init:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+
+    environment:
+      REDSHIFT_HOST: ${REDSHIFT_HOST}
+      REDSHIFT_PORT: ${REDSHIFT_PORT}
+      REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
+      REDSHIFT_USER: ${REDSHIFT_USER}
+      REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
+      REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
+
+      PYTHONPATH: /opt/airflow
+
+    volumes:
+      - ./src:/opt/airflow/src
+      - ./sql:/opt/airflow/sql
+
+    command:
+      - python
+      - -m
+      - src.redshift_utils
+      - crear-tablas
+
+    restart: "no"
 
 
 # ==========================================
