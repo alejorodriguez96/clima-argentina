@@ -9,7 +9,7 @@ from pathlib import Path
 # 1. CONFIGURACION DE CIUDADES
 # ==========================================
 
-CIUDADES = {
+CIUDADES: dict[str, tuple[float, float]] = {
     "Buenos Aires": (-34.60, -58.38),
     "Córdoba": (-31.42, -64.18),
     "Rosario": (-32.95, -60.64),
@@ -22,7 +22,7 @@ CIUDADES = {
 # 2. CONFIGURACION DE DIRECTORIOS
 # ==========================================
 
-def obtener_data_dir():
+def obtener_data_dir() -> Path:
     """Devuelve el directorio donde se almacenan los datos.
 
     - Si existe DATA_DIR, utiliza esa ruta.
@@ -43,7 +43,8 @@ def obtener_data_dir():
 
     return Path(data_dir).expanduser().resolve()
 
-def nombre_archivo(ciudad):
+
+def nombre_archivo(ciudad: str) -> str:
     """Normaliza el nombre de una ciudad para archivos Parquet.
 
     Args:
