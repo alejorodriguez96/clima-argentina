@@ -2,7 +2,7 @@
 
 ### Pipeline de Data Engineering con Apache Airflow, Amazon Redshift y dbt
 
-[![CI](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml/badge.svg?branch=dev)](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml)
+[![CI](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml)
 
 Proyecto desarrollado para el Trabajo Práctico de **Data Engineering Applications del ITBA**.
 
@@ -248,10 +248,9 @@ clima-argentina/
 ```bash
 git clone https://github.com/smoreyra/clima-argentina.git
 cd clima-argentina
-git checkout dev
 ```
 
-> Durante el desarrollo se utiliza `dev`. Después del PR final a `main`, se actualizará esta instrucción para la rama de entrega.
+> Durante el desarrollo se utiliza `dev`. Después del PR final a `main`.
 
 ### Configurar variables de entorno
 
@@ -644,7 +643,7 @@ De esta manera, las verificaciones de tipos forman parte del proceso automatizad
 
 Si mypy detecta una incompatibilidad de tipos, el job de CI falla y permite identificar el problema antes de integrar los cambios.
 
-La ejecución exitosa del workflow actualizado debe confirmarse en GitHub Actions después de publicar los cambios.
+El workflow se ejecutó correctamente en GitHub Actions.
 
 ### Detección de secretos con Gitleaks
 
@@ -767,9 +766,9 @@ Las tareas `procesar_clima`, `cargar_redshift` y `ejecutar_dbt` terminaron con e
 
 ---
 
-## Puntos extra: Modelado y datos
+## Modelado y datos
 
-### ELT en capas (+3 puntos potenciales)
+### ELT en capas
 
 El proyecto separa los datos crudos de sus transformaciones analíticas:
 
@@ -785,7 +784,7 @@ Las transformaciones SQL se ejecutan dentro de Redshift mediante dbt.
 - `dbt/clima_dbt/models/staging/stg_clima.sql`
 - `dbt/clima_dbt/models/marts/mart_clima_diario.sql`
 
-### Data mart (+2 puntos potenciales)
+### Data mart
 
 `mart_clima_diario` es una tabla de consumo analítico cuya **granularidad es una fila por ciudad y fecha**.
 
@@ -807,21 +806,11 @@ Está materializada como tabla en Redshift y cuenta con tests de calidad.
 - `dbt/clima_dbt/tests/test_calidad_clima.sql`
 - YAML de documentación y tests del mart en `dbt/clima_dbt/models/`.
 
-| Extra de Modelado y datos | Puntos potenciales |
-|---|---:|
-| ELT en capas | 3 |
-| Data mart | 2 |
-| **Total del bloque** | **5** |
-
-Estos son puntos **solicitados, no otorgados**.
-
-Su reconocimiento depende de la evaluación docente.
-
 Las evidencias incluyen la ejecución exitosa de dbt y sus tests.
 
 ---
 
-## Punto extra: Typing y análisis estático
+## Typing y análisis estático
 
 ### Implementación de Type Hints y mypy
 
@@ -904,11 +893,7 @@ La implementación permite:
 4. Incorporar una verificación adicional en CI.
 5. Reducir errores asociados al uso incorrecto de argumentos y valores de retorno.
 
-**Estado:** implementación realizada y controles locales satisfactorios.
-
-**Pendiente:** confirmar la ejecución exitosa del workflow actualizado en GitHub Actions.
-
-El reconocimiento del punto extra depende de la evaluación docente.
+**Estado:** implementación realizada y controles locales satisfactorios. Implementado y verificado en GitHub Actions.
 
 ---
 
@@ -975,7 +960,7 @@ El proyecto utiliza dos ramas:
 - `dev`: desarrollo.
 - `main`: versión principal.
 
-La integración de `dev` a `main` se realizará mediante Pull Request cuando finalice la preparación del TP.
+La versión de entrega está en main, integrada desde dev mediante Pull Requests.
 
 La implementación está diseñada para desarrollo y demostración, no para producción sin controles adicionales.
 
