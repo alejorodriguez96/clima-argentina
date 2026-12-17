@@ -13,7 +13,7 @@ Apache Airflow orquesta las ejecuciones y Docker Compose permite reproducir el e
 ## 🚀 Características principales
 
 - Extracción incremental desde Open-Meteo.
-- Cinco ciudades argentinas configuradas dinámicamente.
+- Cinco ciudades argentinas centralizadas en src/config.py.
 - Almacenamiento particionado en Parquet.
 - Carga transaccional e idempotente en Redshift.
 - Arquitectura ELT con modelos staging y mart.
@@ -131,7 +131,7 @@ El módulo `src/validators.py` comprueba:
 2. Fechas válidas.
 3. Ausencia de duplicados por ciudad y fecha/hora.
 4. Ausencia de mediciones meteorológicas nulas.
-5. Temperatura dentro del rango configurado.
+5. Temperatura entre -50 y 60 °C.
 6. Humedad entre 0 y 100 %.
 7. Precipitación y viento no negativos.
 8. Exactamente 24 mediciones por ciudad y día.
@@ -249,8 +249,6 @@ clima-argentina/
 git clone https://github.com/smoreyra/clima-argentina.git
 cd clima-argentina
 ```
-
-> Durante el desarrollo se utiliza `dev`. Después del PR final a `main`.
 
 ### Configurar variables de entorno
 
@@ -739,11 +737,13 @@ Para el 12/12/2026 se verificaron 24 registros por cada una de las cinco ciudade
 
 ### Verificación adicional: 15/12/2026
 
-Se comprobó que la fecha `2026-12-15` tenía 120 registros y cero duplicados por ciudad y fecha/hora.
+El 17/12/2026 se verificó en Amazon Redshift la disponibilidad de los datos meteorológicos correspondientes al 15/12/2026.
 
-Se reprocesó la misma fecha y se confirmó nuevamente el resultado esperado:
+El modelo mart_clima_diario presentó cinco registros, uno por ciudad, con 24 mediciones horarias cada uno, totalizando 120 mediciones.
 
-**120 registros y cero duplicados.**
+Adicionalmente, la consulta de validación de carga confirmó que no existían duplicados por ciudad y fecha/hora en los registros almacenados.
+
+Esta verificación confirma la disponibilidad y completitud de los datos correspondientes a esa fecha. No constituye, por sí sola, una prueba de reprocesamiento de ese día.
 
 ### Resultado de dbt
 
@@ -893,7 +893,7 @@ La implementación permite:
 4. Incorporar una verificación adicional en CI.
 5. Reducir errores asociados al uso incorrecto de argumentos y valores de retorno.
 
-**Estado:** implementación realizada y controles locales satisfactorios. Implementado y verificado en GitHub Actions.
+*Estado: implementado y verificado localmente y en GitHub Actions.
 
 ---
 
@@ -912,7 +912,6 @@ Las principales mejoras futuras son:
 - Mayor cobertura de tests.
 - Mejoras de seguridad para producción.
 - Publicación atómica de archivos Parquet.
-- Validación de instalación en una computadora limpia.
 - Ampliación de las anotaciones de tipos a componentes adicionales.
 - Mayor cobertura de tipos para dependencias externas.
 
@@ -924,7 +923,7 @@ El retraso configurable mediante Airflow Variables permite adaptar la fecha auto
 
 **Alcance de la prueba de Docker:** la inicialización automática y la ejecución del DAG funcionaron en el entorno existente.
 
-No se ha probado aún una instalación completamente limpia sin volúmenes previos.
+Se verificó una instalación limpia (sin volúmenes previos) con docker compose down -v y docker compose up -d --build.
 
 ---
 
