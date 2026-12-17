@@ -50,4 +50,6 @@ def conectar_redshift():
         timeout=15
     )
 
+    conexion.autocommit = False
+
     return conexion

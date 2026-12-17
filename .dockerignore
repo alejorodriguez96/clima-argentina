@@ -5,3 +5,10 @@ data/
 __pycache__/
 .pytest_cache/
 .env
+*.pyc
+*.pyo
+*.log
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/

@@ -150,26 +150,22 @@ def guardar_parquet(df, ciudad, fecha):
 # ==========================================
 
 def ejecutar_pipeline(fecha):
-    """Ejecuta la extracción y preparación de los datos meteorológicos.
-
-    Recorre las ciudades configuradas y ejecuta las etapas
-    de extracción, transformación, validación y almacenamiento.
-
-    Args:
-        fecha: Fecha meteorológica a procesar en formato YYYY-MM-DD.
-
-    Returns:
-        None. Los datos válidos se guardan como archivos Parquet.
-
-    Raises:
-        ValueError: Si las mediciones no cumplen las reglas
-            de calidad definidas en validators.py.
-        requests.RequestException: Si falla la consulta a Open-Meteo.
+    """Extrae, transforma y valida los datos antes de almacenarlos.
+    
+    Primero procesa todas las ciudades configuradas.
+    Solo si todas las validaciones son exitosas,
+    comienza a guardar los archivos Parquet.
     """
     logger.info(
         "Iniciando pipeline meteorologico para %s",
         fecha
     )
+
+    datos_validados = {}
+
+    # ==========================================
+    # 1. EXTRAER Y VALIDAR TODAS LAS CIUDADES
+    # ==========================================
 
     for ciudad, (latitud, longitud) in CIUDADES.items():
 
@@ -195,7 +191,24 @@ def ejecutar_pipeline(fecha):
         # Validar calidad
         validar_clima(df, fecha=fecha)
 
-        # Guardar Parquet
+        # Conservar datos validados
+        datos_validados[ciudad] = df
+
+        logger.info(
+            "%s validada correctamente",
+            ciudad
+        )
+
+    logger.info(
+        "Todas las ciudades fueron validadas correctamente"
+    )
+
+    # ==========================================
+    # 2. GUARDAR ARCHIVOS PARQUET
+    # ==========================================
+
+    for ciudad, df in datos_validados.items():
+
         guardar_parquet(
             df,
             ciudad,
@@ -203,7 +216,7 @@ def ejecutar_pipeline(fecha):
         )
 
         logger.info(
-            "%s procesada correctamente",
+            "Parquet generado correctamente para %s",
             ciudad
         )
 
