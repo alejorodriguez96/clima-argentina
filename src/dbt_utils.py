@@ -4,8 +4,14 @@ Permite detectar errores HTTP y de ejecución de dbt
 sin depender directamente de Apache Airflow.
 """
 
+from typing import Any
 
-def validar_respuesta_dbt(respuesta):
+from requests import Response
+
+
+def validar_respuesta_dbt(
+    respuesta: Response,
+) -> dict[str, Any]:
     """Valida la respuesta HTTP del servicio dbt.
 
     Args:
@@ -21,6 +27,7 @@ def validar_respuesta_dbt(respuesta):
     """
     try:
         resultado = respuesta.json()
+
     except ValueError as exc:
         raise RuntimeError(
             "El servicio dbt devolvio una respuesta no valida. "

@@ -4,7 +4,7 @@ Este módulo determina la fecha que debe procesarse,
 permitiendo ejecuciones manuales y retrasos configurables.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 # ==========================================
@@ -21,10 +21,10 @@ ZONA_ARGENTINA = ZoneInfo(
 # ==========================================
 
 def obtener_fecha_procesamiento(
-    fecha_manual,
-    fin_intervalo,
-    dias_retraso=1,
-):
+    fecha_manual: str | None,
+    fin_intervalo: datetime,
+    dias_retraso: int | str = 1,
+) -> str:
     """Determina la fecha meteorológica que debe procesarse.
 
     Utiliza la fecha manual cuando está informada.

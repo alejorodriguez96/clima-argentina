@@ -22,7 +22,6 @@ jobs:
       # ==========================================
       # 1. DESCARGAR REPOSITORIO
       # ==========================================
-
       - name: Descargar repositorio
         uses: actions/checkout@v4
         with:
@@ -31,7 +30,6 @@ jobs:
       # ==========================================
       # 2. CONFIGURAR PYTHON Y CACHE
       # ==========================================
-
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
@@ -44,7 +42,6 @@ jobs:
       # ==========================================
       # 3. INSTALAR DEPENDENCIAS
       # ==========================================
-
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
@@ -53,23 +50,27 @@ jobs:
       # ==========================================
       # 4. VALIDAR PYTHON CON RUFF
       # ==========================================
-
       - name: Ejecutar Ruff y validar docstrings
         run: |
           python -m ruff check src tests airflow/dags dbt/dbt_service.py
 
       # ==========================================
-      # 5. EJECUTAR TESTS
+      # 5. VALIDAR TIPOS CON MYPY
       # ==========================================
+      - name: Verificar tipos con mypy
+        run: |
+          python -m mypy src dbt/dbt_service.py airflow/dags/clima_argentina_dag.py tests --config-file mypy.ini
 
+      # ==========================================
+      # 6. EJECUTAR TESTS
+      # ==========================================
       - name: Ejecutar pytest
         run: |
           python -m pytest tests/ -v
 
       # ==========================================
-      # 6. VALIDAR PROYECTO DBT
+      # 7. VALIDAR PROYECTO DBT
       # ==========================================
-
       - name: Ejecutar dbt parse
         env:
           REDSHIFT_HOST: localhost
@@ -82,9 +83,8 @@ jobs:
           dbt parse --no-partial-parse --project-dir dbt/clima_dbt --profiles-dir dbt/clima_dbt
 
       # ==========================================
-      # 7. DETECTAR SECRETOS
+      # 8. DETECTAR SECRETOS
       # ==========================================
-
       - name: Verificar secretos con Gitleaks
         run: |
           docker run --rm \

@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # 1. VALIDAR SCHEMA
 # ==========================================
 
-def obtener_schema():
+def obtener_schema() -> str:
     """Obtiene y valida el nombre del schema de Redshift.
 
     Returns:
@@ -48,7 +48,7 @@ def obtener_schema():
 # 2. PROBAR CONEXION
 # ==========================================
 
-def probar_conexion():
+def probar_conexion() -> None:
     """Comprueba la conectividad con Amazon Redshift.
 
     Ejecuta SELECT 1 y registra el resultado mediante logging.
@@ -85,7 +85,7 @@ def probar_conexion():
 # 3. VERIFICAR SCHEMA
 # ==========================================
 
-def verificar_schema():
+def verificar_schema() -> None:
     """Comprueba si existe el schema configurado en Redshift.
 
     Consulta information_schema.schemata y registra si
@@ -138,7 +138,7 @@ def verificar_schema():
 # 4. CREAR TABLAS
 # ==========================================
 
-def crear_tablas():
+def crear_tablas() -> None:
     """Crea o verifica la tabla inicial de datos meteorológicos.
 
     Lee la plantilla sql/create_tables.sql y reemplaza
@@ -213,7 +213,7 @@ def crear_tablas():
 # 5. VERIFICAR TABLA RAW
 # ==========================================
 
-def verificar_tabla():
+def verificar_tabla() -> None:
     """Consulta la cantidad total de registros en clima_raw.
 
     Returns:
@@ -224,7 +224,6 @@ def verificar_tabla():
         Exception: Si falla la conexión o la consulta SQL.
     """
     schema = obtener_schema()
-
     tabla = f'"{schema}".clima_raw'
 
     conexion = conectar_redshift()
@@ -255,7 +254,7 @@ def verificar_tabla():
 # 6. VALIDAR CARGA
 # ==========================================
 
-def validar_carga():
+def validar_carga() -> None:
     """Comprueba los registros meteorológicos cargados en Redshift.
 
     Consulta la cantidad total de registros, los registros
@@ -270,7 +269,6 @@ def validar_carga():
         Exception: Si falla la conexión o alguna consulta SQL.
     """
     schema = obtener_schema()
-
     tabla = f'"{schema}".clima_raw'
 
     conexion = conectar_redshift()
@@ -332,7 +330,7 @@ def validar_carga():
 # 7. VERIFICAR MART
 # ==========================================
 
-def verificar_mart():
+def verificar_mart() -> None:
     """Consulta los indicadores del mart climático diario.
 
     Recupera las métricas meteorológicas calculadas por dbt
@@ -346,7 +344,6 @@ def verificar_mart():
         Exception: Si falla la conexión o la consulta SQL.
     """
     schema = obtener_schema()
-
     tabla = f'"{schema}".mart_clima_diario'
 
     conexion = conectar_redshift()
@@ -387,7 +384,6 @@ def verificar_mart():
 # ==========================================
 
 if __name__ == "__main__":
-
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"

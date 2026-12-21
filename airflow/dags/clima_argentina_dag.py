@@ -9,9 +9,16 @@ Permite ejecuciones programadas y reprocesamientos manuales.
 import logging
 import os
 from datetime import datetime, timedelta
+from typing import Any
 
 import requests
-from airflow.sdk import Param, Variable, dag, get_current_context, task
+from airflow.sdk import (
+    Param,
+    Variable,
+    dag,
+    get_current_context,
+    task,
+)
 
 from src.airflow_callbacks import registrar_fallo
 from src.dbt_utils import validar_respuesta_dbt
@@ -22,6 +29,7 @@ from src.fechas import ZONA_ARGENTINA, obtener_fecha_procesamiento
 # ==========================================
 
 logger = logging.getLogger(__name__)
+
 
 # ==========================================
 # DAG
@@ -72,7 +80,7 @@ logger = logging.getLogger(__name__)
         )
     },
 )
-def clima_argentina():
+def clima_argentina() -> None:
     """Define las tareas y dependencias del pipeline meteorológico.
 
     Organiza la extracción, la carga a Redshift y la ejecución
@@ -87,11 +95,11 @@ def clima_argentina():
         retry_delay=timedelta(minutes=5),
         on_failure_callback=registrar_fallo,
     )
-    def procesar_clima():
+    def procesar_clima() -> str:
 
         from src.extract import ejecutar_pipeline
 
-        context = get_current_context()
+        context: dict[str, Any] = get_current_context()
 
         # Obtener intervalo de Airflow
         inicio = context["data_interval_start"].astimezone(
@@ -103,13 +111,12 @@ def clima_argentina():
         )
 
         # Obtener fecha manual o calcular fecha automatica
-
         dias_retraso = Variable.get(
             "CLIMA_DIAS_RETRASO",
             default="1"
         )
 
-        fecha = obtener_fecha_procesamiento(
+        fecha: str = obtener_fecha_procesamiento(
             context["params"].get("fecha"),
             fin,
             dias_retraso=dias_retraso
@@ -155,7 +162,7 @@ def clima_argentina():
         retry_delay=timedelta(minutes=5),
         on_failure_callback=registrar_fallo,
     )
-    def cargar_redshift(fecha):
+    def cargar_redshift(fecha: str) -> None:
 
         from src.load_redshift import cargar_clima
 
@@ -180,9 +187,9 @@ def clima_argentina():
         retry_delay=timedelta(minutes=5),
         on_failure_callback=registrar_fallo,
     )
-    def ejecutar_dbt():
+    def ejecutar_dbt() -> None:
 
-        token = os.environ["DBT_SERVICE_TOKEN"]
+        token: str = os.environ["DBT_SERVICE_TOKEN"]
 
         logger.info("Iniciando dbt build")
 
@@ -192,7 +199,9 @@ def clima_argentina():
             timeout=330
         )
 
-        resultado = validar_respuesta_dbt(respuesta)
+        resultado: dict[str, Any] = validar_respuesta_dbt(
+            respuesta
+        )
 
         logger.info(
             "dbt build ejecutado correctamente"

@@ -1,3 +1,5 @@
+"""Tests para validar el cálculo de fechas del pipeline."""
+
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -12,7 +14,7 @@ ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 # 1. FECHA MANUAL VALIDA
 # ==========================================
 
-def test_fecha_manual():
+def test_fecha_manual() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     resultado = obtener_fecha_procesamiento(
@@ -27,7 +29,7 @@ def test_fecha_manual():
 # 2. FECHA AUTOMATICA
 # ==========================================
 
-def test_fecha_automatica():
+def test_fecha_automatica() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     resultado = obtener_fecha_procesamiento(
@@ -42,7 +44,7 @@ def test_fecha_automatica():
 # 3. FECHA VACIA
 # ==========================================
 
-def test_fecha_vacia():
+def test_fecha_vacia() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     resultado = obtener_fecha_procesamiento(
@@ -65,7 +67,7 @@ def test_fecha_vacia():
         "2026-02-30",
     ],
 )
-def test_fecha_invalida(fecha):
+def test_fecha_invalida(fecha: str) -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     with pytest.raises(ValueError, match="YYYY-MM-DD"):
@@ -76,7 +78,7 @@ def test_fecha_invalida(fecha):
 # 5. CAMBIO DE ZONA HORARIA
 # ==========================================
 
-def test_fecha_automatica_desde_utc():
+def test_fecha_automatica_desde_utc() -> None:
     fin = datetime(
         2026, 12, 14, 15, 0,
         tzinfo=ZoneInfo("UTC")
@@ -89,17 +91,26 @@ def test_fecha_automatica_desde_utc():
 
     assert resultado == "2026-12-13"
 
-def test_fecha_tipo_invalido():
+
+# ==========================================
+# 6. TIPO DE FECHA INVALIDO
+# ==========================================
+
+def test_fecha_tipo_invalido() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     with pytest.raises(TypeError, match="YYYY-MM-DD"):
-        obtener_fecha_procesamiento(20261212, fin)
+        obtener_fecha_procesamiento(
+            20261212,  # type: ignore[arg-type]
+            fin
+        )
+
 
 # ==========================================
-# RETRASO DE 1 DIA
+# 7. RETRASO DE 1 DIA
 # ==========================================
 
-def test_retraso_un_dia():
+def test_retraso_un_dia() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     resultado = obtener_fecha_procesamiento(
@@ -112,10 +123,10 @@ def test_retraso_un_dia():
 
 
 # ==========================================
-# RETRASO DE 2 DIAS
+# 8. RETRASO DE 2 DIAS
 # ==========================================
 
-def test_retraso_dos_dias():
+def test_retraso_dos_dias() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     resultado = obtener_fecha_procesamiento(
@@ -128,10 +139,10 @@ def test_retraso_dos_dias():
 
 
 # ==========================================
-# FECHA MANUAL TIENE PRIORIDAD
+# 9. FECHA MANUAL TIENE PRIORIDAD
 # ==========================================
 
-def test_fecha_manual_prioritaria():
+def test_fecha_manual_prioritaria() -> None:
     fin = datetime(2026, 12, 14, 12, 0, tzinfo=ZONA)
 
     resultado = obtener_fecha_procesamiento(
