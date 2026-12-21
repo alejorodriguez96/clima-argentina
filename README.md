@@ -899,8 +899,6 @@ La implementación permite:
 
 ## 11. Limitaciones y mejoras futuras
 
-El proyecto está orientado a desarrollo y demostración.
-
 Las principales mejoras futuras son:
 
 - Mapeo dinámico de ciudades en Airflow.
@@ -963,6 +961,12 @@ La versión de entrega está en main, integrada desde dev mediante Pull Requests
 
 La implementación está diseñada para desarrollo y demostración, no para producción sin controles adicionales.
 
+## 14. Conclusiones
+
+El resultado es un proceso automatizado que obtiene, valida, almacena y transforma datos meteorológicos en indicadores diarios. En una empresa esto importa porque los modelos analíticos necesitan datos completos, consistentes y disponibles.
+
+En una aseguradora, por ejemplo, estos datos meteorológicos podrían servir como variables de entrada para modelos de predicción de siniestros. Al combinarlos con ubicación, exposición, pólizas e historial de siniestros, sería posible analizar patrones de riesgo. El clima solo no predice un siniestro, pero un pipeline confiable permite construir ese análisis.
+
 ---
 
 ## 14. Video de defensa
@@ -973,7 +977,7 @@ La implementación está diseñada para desarrollo y demostración, no para prod
 
 ## Autora
 
-**Solange Micaela Maida Moreyra**
+**Solange Micaela Moreyra Maida**
 
 Trabajo Práctico de Data Engineering Applications  
 Instituto Tecnológico de Buenos Aires (ITBA)
