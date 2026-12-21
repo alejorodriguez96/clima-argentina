@@ -971,7 +971,7 @@ En una aseguradora, por ejemplo, estos datos meteorológicos podrían servir com
 
 ## 14. Video de defensa
 
-**Pendiente:** incorporar el enlace al video de defensa de 10–12 minutos antes de la entrega.
+[🎬 Ver video de defensa de Clima Argentina](https://youtu.be/XPunOW_1YX8)
 
 ---
 
