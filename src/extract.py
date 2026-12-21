@@ -8,13 +8,11 @@ archivos Parquet particionados por fecha.
 import argparse
 import logging
 from datetime import date
+from typing import Any
 
 import pandas as pd
 import requests
 
-# ==========================================
-# IMPORTS DEL PROYECTO
-# ==========================================
 from src.config import CIUDADES, nombre_archivo, obtener_data_dir
 from src.validators import validar_clima
 
@@ -31,7 +29,11 @@ logger = logging.getLogger(__name__)
 # 1. EXTRACCION
 # ==========================================
 
-def extraer_clima(latitud, longitud, fecha):
+def extraer_clima(
+    latitud: float,
+    longitud: float,
+    fecha: str,
+) -> dict[str, Any]:
     """Obtiene las mediciones meteorológicas horarias de Open-Meteo.
 
     Args:
@@ -45,7 +47,7 @@ def extraer_clima(latitud, longitud, fecha):
     Raises:
         requests.RequestException: Si falla la solicitud HTTP.
     """
-    params = {
+    params: dict[str, str | float] = {
         "latitude": latitud,
         "longitude": longitud,
         "start_date": fecha,
@@ -74,7 +76,10 @@ def extraer_clima(latitud, longitud, fecha):
 # 2. TRANSFORMACION
 # ==========================================
 
-def transformar_clima(data, ciudad):
+def transformar_clima(
+    data: dict[str, Any],
+    ciudad: str,
+) -> pd.DataFrame:
     """Transforma la respuesta de Open-Meteo en un DataFrame.
 
     Args:
@@ -103,7 +108,11 @@ def transformar_clima(data, ciudad):
 # 3. ALMACENAMIENTO EN PARQUET
 # ==========================================
 
-def guardar_parquet(df, ciudad, fecha):
+def guardar_parquet(
+    df: pd.DataFrame,
+    ciudad: str,
+    fecha: str,
+) -> None:
     """Guarda las mediciones en un archivo Parquet particionado.
 
     Args:
@@ -118,7 +127,6 @@ def guardar_parquet(df, ciudad, fecha):
         OSError: Si ocurre un error al crear el directorio
             o escribir el archivo.
     """
-    # Obtener directorio configurado
     output_dir = (
         obtener_data_dir()
         / "staging"
@@ -130,10 +138,8 @@ def guardar_parquet(df, ciudad, fecha):
         exist_ok=True
     )
 
-    # Normalizar nombre de ciudad
     ruta = output_dir / f"clima_{nombre_archivo(ciudad)}.parquet"
 
-    # Guardar archivo
     df.to_parquet(
         ruta,
         index=False
@@ -149,11 +155,12 @@ def guardar_parquet(df, ciudad, fecha):
 # 4. EJECUCION DEL PIPELINE
 # ==========================================
 
-def ejecutar_pipeline(fecha):
+def ejecutar_pipeline(fecha: str) -> None:
     """Ejecuta la extracción y preparación de los datos meteorológicos.
 
-    Recorre las ciudades configuradas y ejecuta las etapas
-    de extracción, transformación, validación y almacenamiento.
+    Primero extrae, transforma y valida todas las ciudades.
+    Solamente después de validar todos los datos comienza
+    a guardar los archivos Parquet.
 
     Args:
         fecha: Fecha meteorológica a procesar en formato YYYY-MM-DD.
@@ -171,6 +178,12 @@ def ejecutar_pipeline(fecha):
         fecha
     )
 
+    datos_validados: dict[str, pd.DataFrame] = {}
+
+    # ==========================================
+    # 1. EXTRAER Y VALIDAR TODAS LAS CIUDADES
+    # ==========================================
+
     for ciudad, (latitud, longitud) in CIUDADES.items():
 
         logger.info(
@@ -179,23 +192,36 @@ def ejecutar_pipeline(fecha):
             fecha
         )
 
-        # Extraer datos
         data = extraer_clima(
             latitud,
             longitud,
             fecha
         )
 
-        # Transformar datos
         df = transformar_clima(
             data,
             ciudad
         )
 
-        # Validar calidad
         validar_clima(df, fecha=fecha)
 
-        # Guardar Parquet
+        datos_validados[ciudad] = df
+
+        logger.info(
+            "%s validada correctamente",
+            ciudad
+        )
+
+    logger.info(
+        "Todas las ciudades fueron validadas correctamente"
+    )
+
+    # ==========================================
+    # 2. GUARDAR ARCHIVOS PARQUET
+    # ==========================================
+
+    for ciudad, df in datos_validados.items():
+
         guardar_parquet(
             df,
             ciudad,
@@ -203,7 +229,7 @@ def ejecutar_pipeline(fecha):
         )
 
         logger.info(
-            "%s procesada correctamente",
+            "Parquet generado correctamente para %s",
             ciudad
         )
 
@@ -219,7 +245,6 @@ def ejecutar_pipeline(fecha):
 
 if __name__ == "__main__":
 
-    # Configurar logging para ejecucion directa
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"

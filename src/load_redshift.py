@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 # 1. CARGA A REDSHIFT
 # ==========================================
 
-def cargar_clima(fecha):
+def cargar_clima(fecha: str) -> None:
     """Carga los datos meteorológicos de una fecha en Redshift.
 
     Lee los archivos Parquet correspondientes a las ciudades

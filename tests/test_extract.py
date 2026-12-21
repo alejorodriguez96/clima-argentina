@@ -229,3 +229,67 @@ def test_hora_faltante(df_valido):
 
     with pytest.raises(ValueError, match="duplicados"):
         validar_clima(df_valido)
+
+# ==========================================
+# 17. FALLA DURANTE LA EXTRACCION
+# ==========================================
+
+def test_no_guardar_parquet_si_falla_extraccion(
+    monkeypatch,
+    df_valido
+):
+    """Verifica que una falla impida guardar archivos Parquet."""
+
+    from unittest.mock import Mock
+
+    import requests
+
+    from src.extract import ejecutar_pipeline
+
+    mock_extraer = Mock()
+
+    # Primera ciudad: respuesta correcta.
+    mock_extraer.return_value = None
+
+    def simular_extraccion(latitud, longitud, fecha):
+        if mock_extraer.call_count > 1:
+            raise requests.Timeout("Error simulado de Open-Meteo")
+
+        return {
+            "hourly": {
+                columna: (
+                    df_valido[columna].dt.strftime(
+                        "%Y-%m-%dT%H:%M"
+                    ).tolist()
+                    if columna == "time"
+                    else df_valido[columna].tolist()
+                )
+                for columna in df_valido.columns
+                if columna != "ciudad"
+            }
+        }
+
+    def extraer_simulado(latitud, longitud, fecha):
+        mock_extraer()
+        return simular_extraccion(latitud, longitud, fecha)
+
+    mock_guardar = Mock()
+
+    monkeypatch.setattr(
+        "src.extract.extraer_clima",
+        extraer_simulado
+    )
+
+    monkeypatch.setattr(
+        "src.extract.guardar_parquet",
+        mock_guardar
+    )
+
+    with pytest.raises(requests.Timeout):
+        ejecutar_pipeline("2026-11-01")
+
+    # No debe guardar archivos si falla una ciudad.
+    mock_guardar.assert_not_called()
+
+    # Verificar que se intentaron dos extracciones.
+    assert mock_extraer.call_count == 2

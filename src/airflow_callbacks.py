@@ -5,11 +5,12 @@ sin depender de conexiones a Redshift ni de dbt.
 """
 
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
-def registrar_fallo(context):
+def registrar_fallo(context: dict[str, Any]) -> None:
     """Registra información de una tarea fallida.
 
     Args:

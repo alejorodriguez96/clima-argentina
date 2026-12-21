@@ -4,24 +4,40 @@ Este módulo expone un endpoint Flask que permite a Airflow
 ejecutar dbt build mediante autenticación con token.
 
 Incluye control de concurrencia y manejo de errores.
+""""""Servicio HTTP para ejecutar transformaciones de dbt.
+
+Este módulo expone un endpoint Flask que permite a Airflow
+ejecutar dbt build mediante autenticación con token.
+
+Incluye control de concurrencia y manejo de errores.
 """
 
+import hmac
 import os
 import subprocess
 from threading import Lock
 
 from flask import Flask, jsonify, request
+from flask.typing import ResponseReturnValue
+
+# ==========================================
+# CONFIGURACION
+# ==========================================
 
 app = Flask(__name__)
 
-TOKEN = os.environ["DBT_SERVICE_TOKEN"]
+TOKEN: str = os.environ["DBT_SERVICE_TOKEN"]
 
 # Evita ejecuciones simultaneas de dbt
 dbt_lock = Lock()
 
 
+# ==========================================
+# ENDPOINT PARA EJECUTAR DBT
+# ==========================================
+
 @app.post("/run")
-def ejecutar_dbt():
+def ejecutar_dbt() -> ResponseReturnValue:
     """Ejecuta dbt build mediante una solicitud HTTP autenticada.
 
     Valida el token recibido, evita ejecuciones simultáneas
@@ -41,8 +57,6 @@ def ejecutar_dbt():
 
     token_recibido = request.headers.get("X-API-Key")
 
-    import hmac
-
     if not token_recibido or not hmac.compare_digest(
         token_recibido, TOKEN
     ):
@@ -59,12 +73,11 @@ def ejecutar_dbt():
         }), 409
 
     try:
-
         # ==========================================
         # 3. EJECUTAR DBT BUILD
         # ==========================================
 
-        comando = [
+        comando: list[str] = [
             "dbt",
             "build",
             "--no-partial-parse",
@@ -109,14 +122,12 @@ def ejecutar_dbt():
         }), 200 if resultado.returncode == 0 else 500
 
     except subprocess.TimeoutExpired:
-
         return jsonify({
             "success": False,
             "error": "dbt supero el tiempo maximo"
         }), 504
 
     except Exception:
-
         app.logger.exception("Error al ejecutar dbt")
 
         return jsonify({
@@ -125,7 +136,6 @@ def ejecutar_dbt():
         }), 500
 
     finally:
-
         # ==========================================
         # 5. LIBERAR BLOQUEO
         # ==========================================
@@ -133,8 +143,11 @@ def ejecutar_dbt():
         dbt_lock.release()
 
 
-if __name__ == "__main__":
+# ==========================================
+# PUNTO DE ENTRADA
+# ==========================================
 
+if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=5000,

@@ -26,7 +26,10 @@ HUMEDAD_MAX = 100
 # 2. VALIDACIONES DE CALIDAD
 # ==========================================
 
-def validar_clima(df, fecha=None):
+def validar_clima(
+    df: pd.DataFrame,
+    fecha: str | None = None,
+) -> bool:
     """Valida la calidad y completitud de los datos meteorológicos.
 
     Comprueba que cada ciudad tenga 24 mediciones horarias
