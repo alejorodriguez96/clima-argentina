@@ -1,0 +1,215 @@
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${POSTGRES_PASSWORD:?Contraseña requerida}@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api-server:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__SCHEDULER__CREATE_CRON_DATA_INTERVALS: "true"
+
+    # Credenciales de Redshift
+    REDSHIFT_HOST: ${REDSHIFT_HOST}
+    REDSHIFT_PORT: ${REDSHIFT_PORT}
+    REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
+    REDSHIFT_USER: ${REDSHIFT_USER}
+    REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
+    REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
+
+    # Autenticacion del servicio dbt
+    DBT_SERVICE_TOKEN: ${DBT_SERVICE_TOKEN:?Token requerido}
+
+    # Directorio compartido de datos
+    DATA_DIR: /opt/airflow/data
+
+    PYTHONPATH: /opt/airflow
+
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./airflow/plugins:/opt/airflow/plugins
+    - ./src:/opt/airflow/src
+    - ./data:/opt/airflow/data
+    - ./dbt/clima_dbt:/opt/airflow/dbt/clima_dbt
+
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+
+services:
+
+  # ==========================================
+  # PIPELINE ORIGINAL
+  # ==========================================
+
+  clima:
+    build: .
+    image: clima-argentina
+
+    profiles:
+      - manual
+
+    volumes:
+      - ./data:/app/data
+
+    command: ["--fecha", "2026-11-01"]
+
+
+  # ==========================================
+  # POSTGRESQL - METADATOS DE AIRFLOW
+  # ==========================================
+
+  postgres:
+    image: postgres:16
+
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Contraseña requerida}
+      POSTGRES_DB: airflow
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow"]
+      interval: 10s
+      retries: 5
+
+
+  # ==========================================
+  # AIRFLOW - INICIALIZACION
+  # ==========================================
+
+  airflow-init:
+    <<: *airflow-common
+
+    command: airflow db migrate
+
+
+  # ==========================================
+  # AIRFLOW - API SERVER
+  # ==========================================
+
+  airflow-api-server:
+    <<: *airflow-common
+
+    command: airflow api-server
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+
+  # ==========================================
+  # AIRFLOW - SCHEDULER
+  # ==========================================
+
+  airflow-scheduler:
+    <<: *airflow-common
+
+    command: airflow scheduler
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      airflow-init:
+        condition: service_completed_successfully
+
+      redshift-init:
+        condition: service_completed_successfully
+
+
+  # ==========================================
+  # AIRFLOW - DAG PROCESSOR
+  # ==========================================
+
+  airflow-dag-processor:
+    <<: *airflow-common
+
+    command: airflow dag-processor
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+
+  # ==========================================
+  # DBT - SERVICIO INTERNO
+  # ==========================================
+
+  dbt:
+    build:
+      context: .
+      dockerfile: dbt/Dockerfile
+
+    working_dir: /app
+
+    volumes:
+      - ./dbt:/app
+
+    environment:
+      REDSHIFT_HOST: ${REDSHIFT_HOST}
+      REDSHIFT_PORT: ${REDSHIFT_PORT}
+      REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
+      REDSHIFT_USER: ${REDSHIFT_USER}
+      REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
+      REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
+
+      DBT_SERVICE_TOKEN: ${DBT_SERVICE_TOKEN:?Token requerido}
+
+    command:
+      - python
+      - /app/dbt_service.py
+
+    expose:
+      - "5000"
+
+    restart: unless-stopped
+
+  redshift-init:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+
+    environment:
+      REDSHIFT_HOST: ${REDSHIFT_HOST}
+      REDSHIFT_PORT: ${REDSHIFT_PORT}
+      REDSHIFT_DATABASE: ${REDSHIFT_DATABASE}
+      REDSHIFT_USER: ${REDSHIFT_USER}
+      REDSHIFT_PASSWORD: ${REDSHIFT_PASSWORD}
+      REDSHIFT_SCHEMA: ${REDSHIFT_SCHEMA}
+
+      PYTHONPATH: /opt/airflow
+
+    volumes:
+      - ./src:/opt/airflow/src
+      - ./sql:/opt/airflow/sql
+
+    command:
+      - python
+      - -m
+      - src.redshift_utils
+      - crear-tablas
+
+    restart: "no"
+
+
+# ==========================================
+# VOLUMENES PERSISTENTES
+# ==========================================
+
+volumes:
+  postgres_data:
